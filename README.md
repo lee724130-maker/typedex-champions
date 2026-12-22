@@ -1,0 +1,63 @@
+# TypeDex · 弱点图鉴 v2
+
+Pokémon Champions（宝可梦冠军）**Reg M-D（Ver. 1.3.0）** 双打对战情报台 —— **真实数据驱动**的 Web 应用。
+
+> v2 基于 `调研报告.md` 的市面调研重写。v1 仅凭抖音视频复刻，存在 510 EV 误用（Champions 实为 66 SP）、数据编造、内核缺失等根本问题，已推倒重来。随后按 Pokémon Champions 游戏本体最新标准（官方 M-D 赛制说明 + Ver.1.3.0 / 2026-12-02 平衡更新 + Bulbapedia Stat point 精确公式）完成内核校正。
+
+## 快速开始
+
+```bash
+cd D:\TypeDex
+npm install
+npm run dev        # http://127.0.0.1:5174/
+npm run build      # 构建到 dist/
+```
+
+访问 `http://127.0.0.1:5174/`，或用 URL 直达：`#meta` / `#calc` / `#team` / `#dex` / `#hud`。
+
+## 五大模块
+
+1. **环境情报** —— Pikalytics Reg M-D 真实快照（使用率/胜率/带入率、Tier、Showdown vs 游戏内双口径、周趋势、最佳首发、顶级队伍）+ **官方 M-D 规则与 Ver.1.3.0 平衡更新日志**。
+2. **对战计算** —— 单一 `DamageEngine`：Champions 官方精确 SP 能力值 + 16 档随机伤害 + OHKO 概率 + 命中/畏缩率；单招 / 6v6 全对位矩阵 / 速度线 / 打击面。
+3. **队伍工坊** —— 66 SP 分配器（Σ≤66、单项≤32）、M-D 合法性校验（**禁止重复持有物 / 每场一次 Mega / 牵绊变身甲贺忍蛙**）、Showdown/PokePaste 精确 EV→SP 互通、**队伍盲点分析**（对照 M-D Top10 主流）。
+4. **图鉴资料** —— 503 只中文宝可梦（其中 280 只 Champions 可用）、属性相克、种族值、特性、494 个 Champions 可用招式（含 12 月新增学习招式）。
+5. **实战 HUD** —— 可拖拽半透明速查浮窗（弱点 / 速度线 / 信息）。
+
+## 官方规则基准（Reg M-D · Ver. 1.3.0）
+
+- **赛期**：2026-12-02 10:00 ~ 2027-03-03 09:59（北京时间）；双打 6v6、Lv50、IV 固定 31。
+- **能力点数（SP）**：EV 被 SP 取代，总 SP ≤ 66、单项 ≤ 32；官方精确式 `HP = Base + SP + 75`，`其他 = ⌊(Base + SP + 20) × 性格⌋`，即 **1 SP = +1 能力值**。
+- **持有物**：参赛 6 只不可有 2 只及以上携带相同持有物。
+- **超级进化**：通过万能指环（Omni Ring）使用，每场对战仅限一次；M-D 新增超级拉帝亚斯/拉帝欧斯/席多蓝恩/米立龙。
+- **甲贺忍蛙（牵绊变身）**：可参赛，且特性无法训练更改。
+- **计时**：总 20 分钟、玩家 7 分钟、每回合 45 秒、选出上场 90 秒；PP 固定 8/12/16/20。
+- **特殊机制状态**：Mega 已实装；太晶化、Z 招、极巨化尚未实装（官网表述为「未来可能支持」）。
+- **12 月平衡更新（适用于所有赛制）**：刺耳声/钢翼/金属音/冰息命中提升、岩崩命中 95% 且畏缩降至 20%、引火获得 Fire Boost（Mega 后保留）、坚毅无视替身、6 组新增学习招式。
+
+## 数据内核
+
+| 数据 | 来源 | 授权 |
+|---|---|---|
+| 503 物种中文名/种族值/属性/特性/可学招式 | PokeAPI | CC BY-SA 4.0 |
+| 258 只首发名单 + 494 Champions 招式 + 583 道具 + M-D 新增 | pokemon-champions-data v1.1.0 | CC BY 4.0 |
+| Reg M-D 使用率/胜率/首发/队伍（2026-12-18，59,781 场） | Pikalytics | 公开页面 |
+| 赛制规则 / 平衡更新 / 精确 SP 公式 / 机制状态 | The Pokémon Company 官方公告 · Bulbapedia | 公开资料 |
+
+数据固化在 `src/data/real/champions-data.json`，官方规则结构化在 `src/data/regulation-md.ts`，浏览时零外部请求。用 `node scripts/build-data.mjs` 可从 `.dataset/` 重建。
+
+## 计算内核
+
+- `src/engine/sp.ts` —— Champions 官方精确 66 SP 能力值公式 + `evToSp`（HOME 转入换算）
+- `src/engine/damage.ts` —— 单一 DamageEngine（16 档 roll，天气/地形/屏障/能力等级/道具/特性，含 Ver.1.3.0 Fire Boost 与太晶禁用）
+- `src/engine/types.ts` —— 18×18 属性相克
+- `src/engine/analysis.ts` —— 速度线、打击面、队伍弱点
+- `src/engine/team.ts` —— M-D 合法性校验、PokePaste 精确互通
+
+所有伤害、打击面、6v6 矩阵共用 `DamageEngine`，杜绝公式漂移。
+
+## 边界与声明
+
+- 能力值公式、招式命中/畏缩、新增学习招式、赛制规则均已对齐 Champions 官方 Ver.1.3.0；个别 Z-A 新 Mega（如超级雷丘 Y）种族值在来源冲突时未臆断补录。
+- 环境榜单为 Pikalytics 2026-12-18 离线快照，非实时抓取。
+- Web 应用不读取游戏内存、不拦截进程、不发送封包；Android 截图 OCR + 悬浮窗属于用户自授权的本地辅助能力，不在本应用内自动执行。
+- 与 Nintendo / Game Freak / The Pokémon Company 无关。

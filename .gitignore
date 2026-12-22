@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 原始数据缓存与临时验证产物（可由 scripts/ 重新拉取，前端运行不依赖）
+.dataset/
+
+# 浏览器自动化临时文件
+.playwright-cli/
+
+# 本地环境 / 系统文件
+.env
+.env.local
+*.log
+.DS_Store
+Thumbs.db
