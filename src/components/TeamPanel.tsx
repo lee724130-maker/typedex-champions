@@ -21,7 +21,7 @@ function mk(name = '轰擂金刚猩'): TeamSlot {
 }
 const DEFAULT: TeamSlot[] = ['轰擂金刚猩', '炽焰咆哮虎', '席多蓝恩', '烈箭鹰', '赛富豪', '风妖精'].map(mk);
 
-export function TeamPanel() {
+export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: number } | null }) {
   const [team, setTeam] = useState<TeamSlot[]>(() => {
     try { const r = localStorage.getItem(KEY); if (r) return JSON.parse(r); } catch {}
     return DEFAULT;
@@ -35,6 +35,13 @@ export function TeamPanel() {
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(team)); }, [team]);
 
   const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 2200); };
+  useEffect(() => {
+    if (incoming && incoming.team.length) {
+      setTeam(incoming.team);
+      setSel(0);
+      flash('已从热门配队排行榜载入队伍（SP 为环境主流参考）');
+    }
+  }, [incoming?.seq]);
   const slot = team[sel];
   const p = POKEMON_BY_NAME[slot.name] || CHAMPIONS_ROSTER[0];
   const issues = checkLegality(team);

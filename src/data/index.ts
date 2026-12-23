@@ -1,4 +1,21 @@
 import raw from './real/champions-data.json';
+import topTeamsRaw from './real/top-teams.json';
+
+export interface LeaderboardMon {
+  name: string; en: string; item: string; ability: string; nature: string;
+  moves: string[]; sp: string; spShare: number | null; isMega: boolean;
+}
+export interface LeaderboardTeam {
+  rank: number; player: string; record: string; winRate: number;
+  event: string; archetype: string; archetypeZh: string; source: string;
+  pokemon: LeaderboardMon[];
+}
+export interface LeaderboardData {
+  updated: string; source: string; spSource: string;
+  teams: LeaderboardTeam[];
+  archetypes: { name: string; en: string; share: number; teams: number }[];
+}
+export const LEADERBOARD = topTeamsRaw as unknown as LeaderboardData;
 
 export interface BaseStats { hp: number; atk: number; def: number; spa: number; spd: number; spe: number }
 export interface Pokemon {

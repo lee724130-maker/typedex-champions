@@ -73,6 +73,8 @@ const FORM_SPECIAL = {
   'tatsugiri-curly': '米立龙', 'mimikyu-disguised': '谜拟丘',
   'dudunsparce-two-segment': '土龙节节（二节）', 'maushold-family-of-four': '一家鼠（四口）',
   'nidoran-f': '尼多兰', 'nidoran-m': '尼多朗',
+  'rotom-wash': '洛托姆（洗车）', 'rotom-heat': '洛托姆（加热）',
+  'rotom-frost': '洛托姆（冷藏）', 'rotom-fan': '洛托姆（旋转）', 'rotom-mow': '洛托姆（割草）',
 };
 
 function formNameZh(en) {
@@ -124,8 +126,17 @@ const movesOut = championMoves.map(m => {
     ...(moveFlagsByEn[norm(m.name)] ? { flags: moveFlagsByEn[norm(m.name)] } : {}),
   };
 });
+// M-D 新增宝可梦带来的高频专属招式（首发 494 招式表未收录，来自 Showdown data/moves.ts）
+// 数值/flags 已核对 Showdown：Dragon Energy 为满血 150 威力（随 HP 比例衰减）
+const MD_EXTRA_MOVES = [
+  { en: 'Dragon Energy', name: '龙能', type: '龙', category: '特殊', power: 150, accuracy: 100, pp: 8, priority: 0, target: 'allAdjacentFoes', isSpread: true, description: '威力随使用者剩余 HP 比例变化（满血 150）。', flags: ['protect', 'mirror'] },
+  { en: 'Magma Storm', name: '熔岩风暴', type: '火', category: '特殊', power: 100, accuracy: 75, pp: 8, priority: 0, target: 'normal', isSpread: false, description: '命中后束缚目标 4–5 回合。', flags: ['protect', 'mirror', 'metronome'] },
+  { en: 'Thunder Cage', name: '雷狱', type: '电', category: '特殊', power: 80, accuracy: 90, pp: 16, priority: 0, target: 'normal', isSpread: false, description: '命中后束缚目标 4–5 回合。', flags: ['protect', 'mirror'] },
+  { en: 'Make It Rain', name: '撒钱', type: '钢', category: '特殊', power: 120, accuracy: 100, pp: 8, priority: 0, target: 'allAdjacentFoes', isSpread: true, description: '命中所有相邻对手，使用后自身特攻降低 1 级。', flags: ['protect', 'mirror'] },
+];
+for (const m of MD_EXTRA_MOVES) if (!movesOut.some(x => norm(x.en) === norm(m.en))) movesOut.push(m);
 const moveByEn = Object.fromEntries(movesOut.map(m => [norm(m.en), m]));
-const moveIdentifierSet = new Set(json('moves_moves.json').filter(m => m.inChampions).map(m => norm(m.name)));
+const moveIdentifierSet = new Set([...json('moves_moves.json').filter(m => m.inChampions).map(m => norm(m.name)), ...MD_EXTRA_MOVES.map(m => norm(m.en))]);
 
 // —— 中文特性/道具映射 ——
 const abilZhMap = {};
@@ -167,6 +178,8 @@ const MD_SEASON_ADDITIONS = [
   'mega-latias', 'mega-latios', 'mega-heatran', 'mega-tatsugiri', 'mega-raichu-y',
   // M-D 主流补录实体
   'mega-metagross', 'mega-salamence', 'indeedee', 'mega-floette',
+  // Pikalytics Top Teams 真实出现的 M-D 新增宝可梦（PokeAPI 官方种族值）
+  'sceptile', 'swampert', 'scrafty', 'houndstone', 'rotom-wash',
 ].map(slug);
 MD_SEASON_ADDITIONS.forEach(n => championsSet.add(n));
 
@@ -221,6 +234,12 @@ const MD_EXTRA_ENTITIES = {
   'mega-tatsugiri': { types: ['dragon', 'water'], stats: { hp: 68, attack: 65, defense: 90, 'special-attack': 135, 'special-defense': 125, speed: 92 }, abilities: ['commander', 'storm-drain'], base: 'tatsugiri-curly' },
   // 超级雷丘 Y（Z-A Mega Dimension DLC；Pikalytics M-D 顶级队伍出现）
   'mega-raichu-y': { types: ['electric'], stats: { hp: 60, attack: 100, defense: 55, 'special-attack': 160, 'special-defense': 80, speed: 130 }, abilities: ['no-guard'], base: 'raichu' },
+  // M-D 新增名单中的 4 只（Pikalytics Top Teams 出现，PokeAPI 官方种族值）
+  'sceptile': { types: ['grass'], stats: { hp: 70, attack: 85, defense: 65, 'special-attack': 105, 'special-defense': 85, speed: 120 }, abilities: ['overgrow', 'unburden'], base: 'sceptile' },
+  'swampert': { types: ['water', 'ground'], stats: { hp: 100, attack: 110, defense: 90, 'special-attack': 85, 'special-defense': 90, speed: 60 }, abilities: ['torrent', 'damp'], base: 'swampert' },
+  'scrafty': { types: ['dark', 'fighting'], stats: { hp: 65, attack: 90, defense: 115, 'special-attack': 45, 'special-defense': 115, speed: 58 }, abilities: ['shed-skin', 'moxie', 'intimidate'], base: 'scrafty' },
+  'houndstone': { types: ['ghost'], stats: { hp: 72, attack: 101, defense: 100, 'special-attack': 50, 'special-defense': 97, speed: 68 }, abilities: ['sand-rush', 'fluffy'], base: 'houndstone' },
+  'rotom-wash': { types: ['electric', 'water'], stats: { hp: 50, attack: 65, defense: 107, 'special-attack': 105, 'special-defense': 107, speed: 86 }, abilities: ['levitate'], base: 'rotom' },
 };
 // 按规范名查 PokeAPI 缓存（pokeapi.json 以数字物种 id 为键）或已合并的 slug 条目
 const combinedByName = Object.fromEntries(Object.values(combined).map(p => [slug(p.name), p]));

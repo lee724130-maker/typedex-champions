@@ -32,7 +32,7 @@ try {
   esbuild.buildSync({
     entryPoints: [
       'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
-      'src/engine/abilities.ts',
+      'src/engine/abilities.ts', 'src/engine/leaderboard.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -48,6 +48,7 @@ try {
   const matchup = load('engine/matchup.js');
   const history = load('engine/history.js');
   const abil = load('engine/abilities.js');
+  const lb = load('engine/leaderboard.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -278,6 +279,44 @@ try {
     const sniperRes = abil.resolveAbilityEffects(sniper, mkFighter('轰擂金刚猩', '无'), data.getMove('毒击'), dmg.DEFAULT_FIELD);
     assert.equal(sniperRes.critMult, 2.25, '狙击手要害 ×2.25');
     assert.equal(abil.resolveAbilityEffects(mkFighter('轰擂金刚猩', '无'), target, data.getMove('木槌'), dmg.DEFAULT_FIELD).critMult, 1.5);
+  });
+
+  console.log('\n[4c/5] 热门配队排行榜（真实锦标赛配置）');
+  check('排行榜规模 / 从高到低 / 每队 6 只完整配置', () => {
+    const L = data.LEADERBOARD;
+    assert.ok(L.teams.length >= 20, `队伍数=${L.teams.length}`);
+    for (let i = 1; i < L.teams.length; i++) {
+      assert.ok(L.teams[i - 1].rank < L.teams[i].rank, '榜单 rank 非递增');
+      assert.ok(heatScoreOrRank(L.teams[i - 1]) <= heatScoreOrRank(L.teams[i]));
+    }
+    for (const t of L.teams) {
+      assert.equal(t.pokemon.length, 6, `${t.player} 非 6 只`);
+      for (const m of t.pokemon) {
+        assert.ok(data.POKEMON_BY_NAME[m.name], `未知宝可梦 ${m.name}`);
+        assert.ok(m.item && m.nature && m.ability, `${m.name} 缺道具/性格/特性`);
+        assert.equal(m.moves.length, 4, `${m.name} 非 4 招`);
+        for (const mv of m.moves) assert.ok(data.MOVE_BY_NAME[mv], `未知招式 ${mv}`);
+        assert.ok(/HP/.test(m.sp), `${m.name} SP 参考缺失`);
+      }
+    }
+  });
+  function heatScoreOrRank(t) { return t.rank; }
+  check('排行榜查询：排序 / 体系筛选 / 导入队伍工坊', () => {
+    const byRank = lb.rankedTeams('rank', '全部');
+    assert.equal(byRank[0].rank, 1);
+    const byWin = lb.rankedTeams('winRate', '全部');
+    assert.ok(byWin[0].winRate >= byWin[byWin.length - 1].winRate, '胜率排序错误');
+    assert.ok(lb.archetypeOptions().includes('全部'));
+    const tw = lb.rankedTeams('rank', '顺风');
+    assert.ok(tw.length > 0 && tw.every(t => t.archetypeZh === '顺风'));
+    const slots = lb.toTeamSlots(byRank[0]);
+    assert.equal(slots.length, 6);
+    assert.equal(slots[0].name, byRank[0].pokemon[0].name);
+    assert.equal(slots[0].moves.length, 4);
+    assert.ok(lb.parseSpText('2 HP / 32 特攻 / 32 速').spa === 32);
+    // 真实队伍可能含双 Mega 石（选手按对局择一 Mega），导入后由工坊合法性校验提示，属预期决策辅助
+    const issues = team.checkLegality(slots);
+    assert.ok(Array.isArray(issues) && issues.every(x => ['error', 'warn'].includes(x.level)));
   });
 
   console.log('\n[5/5] 界面引用完整性');

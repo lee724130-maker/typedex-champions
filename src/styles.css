@@ -57,7 +57,7 @@ button { cursor: pointer; }
 .muted { color: var(--ink-3); font-size: 11px; font-weight: 600; }
 
 /* Tab */
-.tabbar { position: relative; display: grid; grid-template-columns: repeat(5, 1fr);
+.tabbar { position: relative; display: grid; grid-template-columns: repeat(6, 1fr);
   background: var(--ink); border: var(--line); border-radius: 14px; padding: 5px; box-shadow: var(--shadow); gap: 3px; }
 .tabbar-btn { position: relative; z-index: 1; border: 0; background: transparent; color: #cfc5e8;
   font-family: var(--font-display); font-weight: 800; font-size: 13px; padding: 10px 6px; border-radius: 10px;
@@ -188,7 +188,8 @@ button { cursor: pointer; }
 @media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media (max-width: 640px) {
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
-  .tabbar-btn { font-size: 10px; gap: 2px; padding: 9px 3px; }
+  .tabbar-btn { font-size: 10px; gap: 2px; padding: 9px 2px; }
+  .tabbar-btn span { display: none; }
   .app-shell { padding: 12px 10px 60px; }
 }
 @media (prefers-reduced-motion: reduce) {

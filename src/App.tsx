@@ -4,12 +4,14 @@ import { Monitor, Database } from 'lucide-react';
 import { TabBar, TabKey } from './components/TabBar';
 import type { HudData } from './components/HudOverlay';
 import { DATA } from './data';
+import type { TeamSlot } from './engine/team';
 
 // 按模块懒加载：首屏只加载公共壳与当前面板，降低首屏 JS 体积
 const MetaPanel = lazy(() => import('./components/MetaPanel').then(m => ({ default: m.MetaPanel })));
 const CalcPanel = lazy(() => import('./components/CalcPanel').then(m => ({ default: m.CalcPanel })));
 const TeamPanel = lazy(() => import('./components/TeamPanel').then(m => ({ default: m.TeamPanel })));
 const DexPanel = lazy(() => import('./components/DexPanel').then(m => ({ default: m.DexPanel })));
+const LeaderboardPanel = lazy(() => import('./components/LeaderboardPanel').then(m => ({ default: m.LeaderboardPanel })));
 const HudOverlay = lazy(() => import('./components/HudOverlay').then(m => ({ default: m.HudOverlay })));
 
 const PanelFallback = () => (
@@ -19,7 +21,7 @@ const PanelFallback = () => (
   </div>
 );
 
-const VALID: TabKey[] = ['meta', 'calc', 'team', 'dex', 'hud'];
+const VALID: TabKey[] = ['meta', 'calc', 'team', 'dex', 'rank', 'hud'];
 
 export default function App() {
   const [tab, setTab] = useState<TabKey>(() => {
@@ -27,6 +29,7 @@ export default function App() {
     return VALID.includes(h) ? h : 'meta';
   });
   const [focus, setFocus] = useState<string | undefined>();
+  const [incoming, setIncoming] = useState<{ team: TeamSlot[]; seq: number } | null>(null);
   const [hud, setHud] = useState<HudData | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
@@ -45,6 +48,7 @@ export default function App() {
   const switchTab = (t: TabKey) => { setTab(t); window.history.replaceState(null, '', `#${t}`); };
   const goCalc = (name: string) => { setFocus(name); switchTab('calc'); };
   const goDex = (name: string) => { setFocus(name); switchTab('dex'); };
+  const importTeam = (slots: TeamSlot[]) => { setIncoming({ team: slots, seq: Date.now() }); switchTab('team'); };
 
   return (
     <>
@@ -73,8 +77,9 @@ export default function App() {
               <motion.div key={tab} initial={false} animate={{ opacity: 1, y: 0 }}>
                 {tab === 'meta' && <MetaPanel onSelectPokemon={goDex} />}
                 {tab === 'calc' && <CalcPanel focusName={focus} />}
-                {tab === 'team' && <TeamPanel />}
+                {tab === 'team' && <TeamPanel incoming={incoming} />}
                 {tab === 'dex' && <DexPanel focusName={focus} onCalc={goCalc} />}
+                {tab === 'rank' && <LeaderboardPanel onImportTeam={importTeam} onCalc={goCalc} onDex={goDex} />}
                 {tab === 'hud' && <HudPanel onOpen={setHud} />}
               </motion.div>
             </AnimatePresence>
