@@ -5,7 +5,7 @@
  *   - PokeAPI：全量物种准确种族值/属性/特性/可学招式 + 简体中文名 (CC BY-SA 4.0)
  *   - pokemon-champions-data v1.1.0：258 首发名单、494 Champions 可用招式、583 道具、25 性格、学习集 (CC BY 4.0)
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = process.cwd();
@@ -15,6 +15,21 @@ const json = p => JSON.parse(readFileSync(join(D, p), 'utf8'));
 const csv = p => readFileSync(join(D, p), 'utf8').trim().split(/\r?\n/).map(l => l.split(','));
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const slug = s => String(s).toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+// Showdown 官方 moves.ts 的招式 flags（contact/punch/bite/slicing/pulse 等），
+// 用于精确判定招式类别相关特性（硬爪/铁拳/强壮之颚/锋锐/超级发射器），替代中文名正则近似。
+const moveFlagsByEn = {};
+if (existsSync(join(D, 'ps-moves.ts'))) {
+  const src = readFileSync(join(D, 'ps-moves.ts'), 'utf8');
+  for (const m of src.matchAll(/(\w+):\s*\{([\s\S]*?)\n\t\},/g)) {
+    const nameM = m[2].match(/name:\s*"([^"]+)"/);
+    const flagsM = m[2].match(/flags:\s*\{([^}]*)\}/);
+    if (!nameM) continue;
+    const flags = [];
+    if (flagsM) for (const f of flagsM[1].matchAll(/(\w+)\s*:/g)) flags.push(f[1]);
+    moveFlagsByEn[norm(nameM[1])] = flags;
+  }
+}
 
 function enZhMap(mainCsv, nameCsv) {
   const id2en = {}, id2zh = {};
@@ -106,6 +121,7 @@ const movesOut = championMoves.map(m => {
     description: m.description || '',
     ...(bal?.flinch ? { flinch: bal.flinch } : {}),
     ...(bal ? { patched130: true } : {}),
+    ...(moveFlagsByEn[norm(m.name)] ? { flags: moveFlagsByEn[norm(m.name)] } : {}),
   };
 });
 const moveByEn = Object.fromEntries(movesOut.map(m => [norm(m.en), m]));

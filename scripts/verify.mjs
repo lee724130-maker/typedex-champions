@@ -32,6 +32,7 @@ try {
   esbuild.buildSync({
     entryPoints: [
       'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
+      'src/engine/abilities.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -46,6 +47,7 @@ try {
   const reg = load('data/regulation-md.js');
   const matchup = load('engine/matchup.js');
   const history = load('engine/history.js');
+  const abil = load('engine/abilities.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -197,6 +199,85 @@ try {
     let list = [];
     for (let i = 0; i < 15; i++) list = history.saveSnapshot(list, { ...s1, id: i });
     assert.equal(list.length, history.HISTORY_MAX, '历史应裁剪到上限');
+  });
+
+  console.log('\n[4b/5] 阶段 B #5：静态可无损建模特性子集');
+  const mkFighter = (name, ability, opts = {}) => ({
+    pokemon: data.getPokemon(name), nature: '认真',
+    sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    item: '无道具', ability, ...opts,
+  });
+  const dmgOf = (a, d, move, field = dmg.DEFAULT_FIELD) =>
+    dmg.computeDamage(a, d, data.getMove(move), field);
+  check('Showdown 精确招式 flags 已固化（494/494）', () => {
+    assert.equal(data.MOVES.filter(m => m.flags).length, data.MOVES.length);
+    assert.ok(data.getMove('子弹拳').flags.includes('punch'));
+    assert.ok(data.getMove('咬碎').flags.includes('bite'));
+    assert.ok(data.getMove('木槌').flags.includes('contact'));
+  });
+  check('攻击方 flag 特性精确判定（硬爪/铁拳/强壮之颚）', () => {
+    const atk = mkFighter('轰擂金刚猩', '技术高手');
+    const def = mkFighter('席多蓝恩', '无');
+    const base = dmgOf({ ...atk, ability: '无' }, def, '木槌').minDamage;
+    const tough = dmgOf({ ...atk, ability: '硬爪' }, def, '木槌').minDamage;
+    assert.ok(tough > base, '硬爪应提升接触招式伤害');
+    const puncher = mkFighter('霸道熊猫', '铁拳');
+    const punchOn = dmgOf(puncher, def, '子弹拳').minDamage;
+    const punchOff = dmgOf({ ...puncher, ability: '无' }, def, '子弹拳').minDamage;
+    assert.ok(punchOn > punchOff, '铁拳应提升拳击类伤害');
+    const jaw = mkFighter('超级巨牙鲨', '强壮之颚');
+    assert.ok(dmgOf(jaw, def, '咬碎').minDamage > dmgOf({ ...jaw, ability: '无' }, def, '咬碎').minDamage);
+  });
+  check('防守方属性免疫（飘浮/引火/引水）', () => {
+    const atk = mkFighter('轰擂金刚猩', '无');
+    const lev = mkFighter('超级拉帝欧斯', '飘浮');
+    const ff = mkFighter('席多蓝恩', '引火');
+    assert.equal(dmgOf(atk, lev, '地震').eff, 0, '飘浮应免疫地面');
+    assert.equal(dmgOf(mkFighter('喷火龙', '无'), ff, '喷射火焰').eff, 0, '引火应免疫火');
+    assert.equal(dmgOf(atk, mkFighter('水伊布', '储水'), '水炮').eff, 0, '储水应免疫水');
+    // 免疫应输出 0 伤害
+    assert.equal(dmgOf(atk, lev, '地震').maxDamage, 0);
+  });
+  check('防守方减伤（厚脂肪/毛皮大衣/过滤）与增伤（干燥皮肤）', () => {
+    const fire = mkFighter('喷火龙', '无');
+    const thick = mkFighter('卡比兽', '厚脂肪');
+    const plain = mkFighter('卡比兽', '无');
+    assert.ok(dmgOf(fire, thick, '喷射火焰').maxPct < dmgOf(fire, plain, '喷射火焰').maxPct,
+      '厚脂肪应减半火系伤害');
+    const fur = mkFighter('多丽米亚', '毛皮大衣');
+    const furPlain = mkFighter('多丽米亚', '无');
+    const phys = mkFighter('轰擂金刚猩', '无');
+    assert.ok(dmgOf(phys, fur, '木槌').maxPct < dmgOf(phys, furPlain, '木槌').maxPct,
+      '毛皮大衣应减半物理伤害');
+    assert.equal(dmgOf(fire, mkFighter('光电伞蜥', '干燥皮肤'), '喷射火焰').eff > 0, true);
+  });
+  check('破格无视防守方免疫/减伤；穿透使一般/格斗命中幽灵', () => {
+    const eq = mkFighter('轰擂金刚猩', '破格');
+    const lev = mkFighter('超级拉帝欧斯', '飘浮');
+    const r = dmgOf(eq, lev, '地震');
+    assert.ok(r.eff > 0 && r.maxDamage > 0, '破格应无视飘浮');
+    assert.ok(r.negated.includes('飘浮'), '破格应记录被无视的特性');
+    const scr = mkFighter('超级水晶灯火灵', '穿透');
+    const ghost = mkFighter('超级耿鬼', '无');
+    assert.ok(dmgOf(scr, ghost, '暗影球').minDamage > 0);
+    // 一般/格斗对幽灵：穿透应解除 0 倍免疫
+    assert.ok(abil.resolveAbilityEffects(scr, ghost, data.getMove('舍身冲撞'), dmg.DEFAULT_FIELD).eff > 0,
+      '穿透应让一般招式命中幽灵');
+    assert.equal(abil.resolveAbilityEffects(mkFighter('轰擂金刚猩', '无'), ghost, data.getMove('舍身冲撞'), dmg.DEFAULT_FIELD).eff, 0);
+  });
+  check('皮肤类转属性（妖精皮肤）+ 大力士 + 狙击手要害', () => {
+    const pix = mkFighter('超级沙奈朵', '妖精皮肤');
+    const target = mkFighter('席多蓝恩', '无');
+    const res = abil.resolveAbilityEffects(pix, target, data.getMove('破坏光线'), dmg.DEFAULT_FIELD);
+    assert.equal(res.effectiveType, '妖精', '妖精皮肤应把一般招转为妖精');
+    assert.ok(res.modifier >= 1.2, '皮肤应带 ×1.2');
+    const huge = mkFighter('玛力露丽', '大力士');
+    const hugeRes = abil.resolveAbilityEffects(huge, target, data.getMove('水炮'), dmg.DEFAULT_FIELD);
+    assert.equal(hugeRes.atkMult, 2, '大力士应使攻击 ×2');
+    const sniper = mkFighter('大针蜂', '狙击手');
+    const sniperRes = abil.resolveAbilityEffects(sniper, mkFighter('轰擂金刚猩', '无'), data.getMove('毒击'), dmg.DEFAULT_FIELD);
+    assert.equal(sniperRes.critMult, 2.25, '狙击手要害 ×2.25');
+    assert.equal(abil.resolveAbilityEffects(mkFighter('轰擂金刚猩', '无'), target, data.getMove('木槌'), dmg.DEFAULT_FIELD).critMult, 1.5);
   });
 
   console.log('\n[5/5] 界面引用完整性');

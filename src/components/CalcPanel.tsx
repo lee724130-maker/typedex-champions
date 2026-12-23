@@ -227,6 +227,10 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
                 {focus.accuracy != null && <span className="caption">命中 {focus.accuracy}%</span>}
                 {focus.flinch != null && <span className="caption">畏缩 {focus.flinch}%</span>}
               </div>
+              {(focus.traits?.length || focus.negated?.length) ? <div className="row" style={{ justifyContent: 'center', marginTop: 8, flexWrap: 'wrap', gap: 4 }}>
+                {focus.traits?.map((t, i) => <span key={i} className="caption" style={{ padding: '2px 7px', borderRadius: 999, background: 'rgba(92,232,188,.16)', color: 'var(--mint-deep)', fontWeight: 700 }}>{t}</span>)}
+                {focus.negated?.map((t, i) => <span key={`n${i}`} className="caption" style={{ padding: '2px 7px', borderRadius: 999, background: 'rgba(255,143,163,.16)', color: '#ff8fa3', fontWeight: 700 }}>破格无视 {t}</span>)}
+              </div> : null}
               <div style={{ marginTop: 14, display: 'inline-block', padding: '7px 18px', borderRadius: 999,
                 background: focus.ohkoChance > 0 ? 'var(--danger)' : 'var(--mint)',
                 color: focus.ohkoChance > 0 ? '#fff' : 'var(--ink)', fontWeight: 900, fontSize: 14 }}>

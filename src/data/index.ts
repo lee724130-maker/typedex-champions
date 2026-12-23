@@ -9,7 +9,7 @@ export interface Move {
   en: string; name: string; type: string; category: '物理' | '特殊' | '变化';
   power: number; accuracy: number | null; pp: number | null; priority: number;
   target: string; isSpread: boolean; description: string;
-  flinch?: number; patched130?: boolean;
+  flinch?: number; patched130?: boolean; flags?: string[];
 }
 export interface Item { en: string; name: string }
 

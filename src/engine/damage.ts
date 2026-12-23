@@ -1,10 +1,12 @@
 import { Pokemon, Move, getMove, DATA } from '../data';
 import { effectiveness } from './types';
 import { calcStat, Spread } from './sp';
+import { resolveAbilityEffects } from './abilities';
 
 /**
  * 单一伤害引擎 DamageEngine（Gen 9 / Champions 双打模型）
  * 参考 @smogon/calc / NCP-VGC；所有伤害、打击面、6v6 矩阵均复用本引擎。
+ * 静态特性效果由 abilities.ts 统一解析（含 Showdown 精确招式 flags）。
  */
 export interface Combatant {
   pokemon: Pokemon;
@@ -63,6 +65,8 @@ export interface DamageResult {
   maxDamage: number;
   accuracy: number | null;
   flinch: number | null;
+  traits?: string[];     // 生效的静态特性标签（口径透明）
+  negated?: string[];    // 被破格无视的防守特性
 }
 
 export function computeDamage(attacker: Combatant, defender: Combatant, move: Move, field: Field): DamageResult {
@@ -71,51 +75,47 @@ export function computeDamage(attacker: Combatant, defender: Combatant, move: Mo
   const isPhysical = move.category === '物理';
   const aKey = isPhysical ? 'atk' : 'spa';
   const dKey = isPhysical ? 'def' : 'spd';
-  const atk = Math.floor(aStats[aKey] * stageMult(attacker.boosts?.[aKey] || 0));
+  const ab = resolveAbilityEffects(attacker, defender, move, field);
+  const offensiveMult = isPhysical ? ab.atkMult : ab.spaMult;
+  const atk = Math.floor(Math.floor(aStats[aKey] * offensiveMult) * stageMult(attacker.boosts?.[aKey] || 0));
   const def = Math.floor(dStats[dKey] * stageMult(defender.boosts?.[dKey] || 0));
   const hp = dStats.hp;
   const teraEnabled = Boolean(DATA.meta.gimmicks?.tera);
   const defTypes = teraEnabled && defender.tera ? [defender.tera] : defender.pokemon.types;
-  const eff = effectiveness(move.type, defTypes);
-  const stab = teraEnabled && attacker.tera ? attacker.tera === move.type : attacker.pokemon.types.includes(move.type);
+  const eff = teraEnabled && defender.tera ? effectiveness(ab.effectiveType, defTypes) : ab.eff;
+  const stab = ab.stab;
+  const moveType = ab.effectiveType;
 
   if (move.power <= 0 || eff === 0) {
     return { move, rolls: new Array(16).fill(0), minPct: 0, maxPct: 0, ohkoChance: 0,
       eff, stab, defenderHp: hp, remainingMin: 100, minDamage: 0, maxDamage: 0,
-      accuracy: move.accuracy, flinch: move.flinch ?? null };
+      accuracy: move.accuracy, flinch: move.flinch ?? null, traits: ab.traits, negated: ab.negated };
   }
 
   const base = Math.floor(Math.floor(Math.floor((2 * 50 / 5 + 2) * move.power * atk / def) / 50) + 2);
-  let modifier = (stab ? 1.5 : 1) * eff;
+  let modifier = (stab ? 1.5 : 1) * eff * ab.modifier;
 
   // 道具
   if (ITEM_MULT[attacker.item]) modifier *= ITEM_MULT[attacker.item](move);
-  else if (ITEM_TYPE[attacker.item] === move.type) modifier *= ITEM_BOOST;
-  // 特性
-  if (attacker.ability === '适应力' && stab) modifier *= 4 / 3;
-  if (attacker.ability === '技术高手' && move.power <= 60) modifier *= 1.5;
-  if (attacker.ability === '硬爪' && /接触|近身|冲撞|劈|爪|拳|咬|尾/.test(move.name)) modifier *= 1.3;
-  // Ver.1.3.0：引火触发后获得 Fire Boost（火系 ×1.5，超级进化后仍保留）
-  if (attacker.fireBoost && move.type === '火') modifier *= 1.5;
-  // 注：Ver.1.3.0「坚毅」新增无视目标替身，影响目标选择而非伤害倍率
+  else if (ITEM_TYPE[attacker.item] === moveType) modifier *= ITEM_BOOST;
   // 天气
-  if (field.weather === 'sun' && move.type === '火') modifier *= 1.5;
-  if (field.weather === 'sun' && move.type === '水') modifier *= 0.5;
-  if (field.weather === 'rain' && move.type === '水') modifier *= 1.5;
-  if (field.weather === 'rain' && move.type === '火') modifier *= 0.5;
-  if (field.weather === 'snow' && move.type === '冰') modifier *= 1.5;
+  if (field.weather === 'sun' && moveType === '火') modifier *= 1.5;
+  if (field.weather === 'sun' && moveType === '水') modifier *= 0.5;
+  if (field.weather === 'rain' && moveType === '水') modifier *= 1.5;
+  if (field.weather === 'rain' && moveType === '火') modifier *= 0.5;
+  if (field.weather === 'snow' && moveType === '冰') modifier *= 1.5;
   // 场地
-  if (field.terrain === 'electric' && move.type === '电') modifier *= 1.3;
-  if (field.terrain === 'grassy' && move.type === '草') modifier *= 1.3;
-  if (field.terrain === 'psychic' && move.type === '超能') modifier *= 1.3;
-  if (field.terrain === 'misty' && move.type === '龙') modifier *= 0.5;
+  if (field.terrain === 'electric' && moveType === '电') modifier *= 1.3;
+  if (field.terrain === 'grassy' && moveType === '草') modifier *= 1.3;
+  if (field.terrain === 'psychic' && moveType === '超能') modifier *= 1.3;
+  if (field.terrain === 'misty' && moveType === '龙') modifier *= 0.5;
   // 屏障（Gen 9 双打 ×2/3，单打 ×1/2；要害无视）
   if (!field.critical) {
     if (!isPhysical && field.lightScreen) modifier *= field.doubles ? 2 / 3 : 0.5;
     if (isPhysical && field.reflect) modifier *= field.doubles ? 2 / 3 : 0.5;
   }
-  // 要害
-  if (field.critical) modifier *= 1.5;
+  // 要害（狙击手 ×2.25）
+  if (field.critical) modifier *= ab.critMult;
   // 分散惩罚
   if (field.doubles && field.spreadPenalty && move.isSpread) modifier *= 0.75;
 
@@ -128,7 +128,7 @@ export function computeDamage(attacker: Combatant, defender: Combatant, move: Mo
 
   return { move, rolls, minPct, maxPct, ohkoChance, eff, stab, defenderHp: hp,
     remainingMin: +Math.max(0, 100 - maxPct).toFixed(1), minDamage, maxDamage,
-    accuracy: move.accuracy, flinch: move.flinch ?? null };
+    accuracy: move.accuracy, flinch: move.flinch ?? null, traits: ab.traits, negated: ab.negated };
 }
 
 /** 计算攻击方的全部伤害招式，按 OHKO 概率 / 最低伤害排序 */
