@@ -113,7 +113,7 @@ function HudPanel({ onOpen }: { onOpen: (d: HudData) => void }) {
         {[
           { mode: 'weak' as const, name: '烈箭鹰', title: '弱点速查', desc: '任意宝可梦的 4×/2× 弱点属性' },
           { mode: 'speed' as const, name: '烈箭鹰', title: '速度线', desc: 'Champions 名单 32 SP 满速 Top 12' },
-          { mode: 'info' as const, name: '', title: '实战信息', desc: '数据口径与合规边界说明' },
+          { mode: 'info' as const, name: '烈箭鹰', title: '实战信息', desc: '任意精灵的种族值 / 特性 / 常见招式速查' },
         ].map(x => <div key={x.mode} className="card card-pad" style={{ textAlign: 'center' }}>
           <div style={{ fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: 16, marginBottom: 6 }}>{x.title}</div>
           <div className="muted" style={{ marginBottom: 12 }}>{x.desc}</div>
