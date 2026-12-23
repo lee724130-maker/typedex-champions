@@ -32,7 +32,7 @@ try {
   esbuild.buildSync({
     entryPoints: [
       'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
-      'src/engine/abilities.ts', 'src/engine/leaderboard.ts', 'src/engine/teambook.ts',
+      'src/engine/abilities.ts', 'src/engine/leaderboard.ts', 'src/engine/teambook.ts', 'src/engine/types.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -50,6 +50,7 @@ try {
   const abil = load('engine/abilities.js');
   const lb = load('engine/leaderboard.js');
   const book = load('engine/teambook.js');
+  const types = load('engine/types.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -386,6 +387,18 @@ try {
     const edited = book.updateTeamSlots(migrated, migrated.active, [sampleTeam[0]]);
     book.saveTeamBook(mock, edited);
     assert.equal(book.loadTeamBook(mock, sampleTeam).teams[0].slots.length, 1);
+  });
+  check('弱点速查五档分列：4×/2× 弱点、4×/2× 抗性、免疫不混排', () => {
+    const w = types.weaknessProfile(data.getPokemon('席多蓝恩').types);
+    assert.deepEqual(w.w4, ['地面']);
+    assert.ok(w.r025.includes('草') && w.r025.includes('钢'), '4× 抗性（0.25×）分类异常');
+    assert.ok(w.r05.includes('龙') && w.r05.includes('一般'), '2× 抗性（0.5×）分类异常');
+    assert.deepEqual(w.immune, ['毒']);
+    const hudSrc = fs.readFileSync(path.join(ROOT, 'src/components/HudOverlay.tsx'), 'utf8');
+    for (const label of ['4× 致命弱点', '2× 弱点', '4× 抗性', '2× 抗性', '免疫']) {
+      assert.ok(hudSrc.includes(label), `HUD 缺少「${label}」档位`);
+    }
+    assert.ok(!hudSrc.includes('抗性 / 免疫'), 'HUD 不应再把抗性与免疫混排');
   });
   check('移动端适配：浮窗抽屉 / 队伍工坊单列 / 触屏禁用倾斜', () => {
     const css = fs.readFileSync(path.join(ROOT, 'src/styles.css'), 'utf8');

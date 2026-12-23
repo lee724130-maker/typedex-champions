@@ -53,9 +53,10 @@ export function TiltCard({ children, className = '' }: { children: React.ReactNo
   );
 }
 
-export function TypeBadge({ type, x4 = false, small = false }: { type: string; x4?: boolean; small?: boolean }) {
+export function TypeBadge({ type, x4 = false, small = false, ring }: { type: string; x4?: boolean; small?: boolean; ring?: string }) {
   const m = TYPE_META[type] || { color: '#ccc', text: '#222' };
-  return <span className={`type-badge ${x4 ? 'x4' : ''}`} style={{ background: m.color, color: m.text, fontSize: small ? 10 : 11 }}>{type}</span>;
+  return <span className={`type-badge ${x4 ? 'x4' : ''}`}
+    style={{ background: m.color, color: m.text, fontSize: small ? 10 : 11, ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 1 } : {}) }}>{type}</span>;
 }
 
 export function PokeAvatar({ pokemon, size = 34 }: { pokemon: Pokemon; size?: number }) {

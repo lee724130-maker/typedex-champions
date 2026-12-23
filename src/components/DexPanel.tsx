@@ -80,13 +80,19 @@ export function DexPanel({ focusName, onCalc }: { focusName?: string; onCalc: (n
 
               <div className="grid-2" style={{ gap: 12 }}>
                 <div>
-                  <div className="card-title" style={{ fontSize: 12, marginBottom: 7 }}>弱点 / 抗性</div>
-                  <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 4 }}>4× 弱点</div>
-                  <div className="row" style={{ gap: 3, marginBottom: 8 }}>{w.w4.length ? w.w4.map(t => <TypeBadge key={t} type={t} x4 />) : <span className="muted">无</span>}</div>
-                  <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 4 }}>2× 弱点</div>
-                  <div className="row" style={{ gap: 3, marginBottom: 8 }}>{w.w2.length ? w.w2.map(t => <TypeBadge key={t} type={t} small />) : <span className="muted">无</span>}</div>
-                  <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 4 }}>免疫</div>
-                  <div className="row" style={{ gap: 3 }}>{w.immune.length ? w.immune.map(t => <TypeBadge key={t} type={t} small />) : <span className="muted">无</span>}</div>
+                  <div className="card-title" style={{ fontSize: 12, marginBottom: 7 }}>弱点 / 抗性 / 免疫</div>
+                  {([
+                    { label: '4× 弱点', types: w.w4, danger: true },
+                    { label: '2× 弱点', types: w.w2 },
+                    { label: '4× 抗性（0.25×）', types: w.r025, ring: 'var(--mint-deep)' },
+                    { label: '2× 抗性（0.5×）', types: w.r05 },
+                    { label: '免疫（0×）', types: w.immune, ring: '#7c3aed' },
+                  ] as { label: string; types: string[]; danger?: boolean; ring?: string }[]).map((sec, i) => <div key={sec.label}>
+                    <div style={{ fontSize: 10, fontWeight: 800, marginBottom: 4 }}>{sec.label}</div>
+                    <div className="row" style={{ gap: 3, marginBottom: i < 4 ? 8 : 0 }}>
+                      {sec.types.length ? sec.types.map(t => <TypeBadge key={t} type={t} small x4={sec.danger} ring={sec.ring} />) : <span className="muted">无</span>}
+                    </div>
+                  </div>)}
                 </div>
                 <div>
                   <div className="card-title" style={{ fontSize: 12, marginBottom: 7 }}>种族值 · 合计 {Object.values(sel.base).reduce((a, b) => a + b, 0)}</div>

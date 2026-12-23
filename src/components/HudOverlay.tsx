@@ -99,22 +99,31 @@ export function HudOverlay({ data, onClose }: { data: HudData; onClose: () => vo
           </select>
         </div>
 
-        {/* 模式 1：弱点速查 */}
+        {/* 模式 1：弱点速查 —— 4×/2× 弱点、4×/2× 抗性、免疫五档分列 */}
         {mode === 'weak' && p && w && <>
           <div className="row" style={{ gap: 4, marginBottom: 9 }}>
             {p.types.map(t => <TypeBadge key={t} type={t} small />)}
             <span className="muted" style={{ fontSize: 9, marginLeft: 'auto' }}>胆小 32 SP 速 {mySpeed}</span>
           </div>
-          <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--mint)', marginBottom: 4 }}>4× 致命弱点</div>
-          <div className="row" style={{ gap: 4, marginBottom: 9 }}>{w.w4.length ? w.w4.map(t => <TypeBadge key={t} type={t} x4 />) : <span style={{ color: '#9d90bd', fontSize: 10 }}>无</span>}</div>
-          <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--mint)', marginBottom: 4 }}>2× 弱点</div>
-          <div className="row" style={{ gap: 4, marginBottom: 9 }}>{w.w2.length ? w.w2.map(t => <TypeBadge key={t} type={t} small />) : <span style={{ color: '#9d90bd', fontSize: 10 }}>无</span>}</div>
-          <div style={{ fontSize: 10, fontWeight: 900, color: '#9d90bd', marginBottom: 4 }}>抗性 / 免疫</div>
-          <div className="row" style={{ gap: 4 }}>
-            {[...w.r05, ...w.r025].map(t => <TypeBadge key={t} type={t} small />)}
-            {w.immune.map(t => <TypeBadge key={t} type={t} small />)}
-            {!w.r05.length && !w.r025.length && !w.immune.length && <span style={{ color: '#9d90bd', fontSize: 10 }}>无</span>}
-          </div>
+          {([
+            { label: '4× 致命弱点', note: '受击 4×', types: w.w4, color: '#fda4af', danger: true },
+            { label: '2× 弱点', note: '受击 2×', types: w.w2, color: '#fcd34d' },
+            { label: '4× 抗性', note: '受击 0.25×', types: w.r025, color: 'var(--mint)', ring: 'var(--mint)' },
+            { label: '2× 抗性', note: '受击 0.5×', types: w.r05, color: '#7dd3fc' },
+            { label: '免疫', note: '受击 0×', types: w.immune, color: '#c4b5fd', ring: '#c4b5fd' },
+          ] as { label: string; note: string; types: string[]; color: string; danger?: boolean; ring?: string }[]).map(sec =>
+            <div key={sec.label} style={{ marginBottom: 8 }}>
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                <span style={{ fontSize: 10, fontWeight: 900, color: sec.color }}>{sec.label}</span>
+                <span style={{ fontSize: 9, color: '#9d90bd', fontWeight: 700 }}>{sec.note}</span>
+              </div>
+              <div className="row" style={{ gap: 4 }}>
+                {sec.types.length
+                  ? sec.types.map(t => <TypeBadge key={t} type={t} small x4={sec.danger} ring={sec.ring} />)
+                  : <span style={{ color: '#9d90bd', fontSize: 10 }}>无</span>}
+              </div>
+            </div>
+          )}
         </>}
 
         {/* 模式 2：速度线 */}
