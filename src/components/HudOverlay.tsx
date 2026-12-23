@@ -21,8 +21,20 @@ export function HudOverlay({ data, onClose }: { data: HudData; onClose: () => vo
   const [mode, setMode] = useState<HudData['mode']>(data.mode);
   const [name, setName] = useState(data.name || '烈箭鹰');
   const [query, setQuery] = useState('');
-  const [pos, setPos] = useState({ x: 24, y: 110 });
+  const [pos, setPos] = useState(() => ({
+    x: typeof window !== 'undefined' ? Math.max(8, Math.min(24, window.innerWidth - 350)) : 24,
+    y: 110,
+  }));
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches);
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const sync = () => setMobile(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   // 从外部重新打开浮窗时同步初始模式/精灵
   useEffect(() => { setMode(data.mode); setName(data.name || '烈箭鹰'); setQuery(''); }, [data]);
@@ -38,6 +50,7 @@ export function HudOverlay({ data, onClose }: { data: HudData; onClose: () => vo
   }, [query]);
 
   const down = (e: React.PointerEvent) => {
+    if (mobile) return; // 移动端固定底部抽屉，不拖拽
     if ((e.target as HTMLElement).closest('button')) return; // 按钮不触发拖拽/指针捕获
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
@@ -49,7 +62,7 @@ export function HudOverlay({ data, onClose }: { data: HudData; onClose: () => vo
   };
 
   return (
-    <motion.div className="floating-panel" style={{ left: pos.x, top: pos.y }}
+    <motion.div className={`floating-panel${mobile ? ' mobile' : ''}`} style={mobile ? undefined : { left: pos.x, top: pos.y }}
       initial={{ opacity: 0, scale: .9, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .9 }}
       transition={{ type: 'spring', stiffness: 340, damping: 26 }}>
       <div className="floating-head" onPointerDown={down} onPointerMove={move} onPointerUp={() => drag.current = null}>

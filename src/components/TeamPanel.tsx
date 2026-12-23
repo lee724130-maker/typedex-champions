@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Save, Download, Upload, ShieldCheck, AlertTriangle, ClipboardPaste } from 'lucide-react';
-import { POKEMON_BY_NAME, CHAMPIONS_ROSTER, getPokemon } from '../data';
+import { Save, Download, Upload, ShieldCheck, AlertTriangle, ClipboardPaste, Plus, Copy, Trash2, Pencil, FolderOpen } from 'lucide-react';
+import { POKEMON_BY_NAME, CHAMPIONS_ROSTER, getPokemon, NATURE_EN } from '../data';
 import { META_TOP20 } from '../data/meta';
 import { teamThreats } from '../engine/analysis';
 import { effectiveness } from '../engine/types';
 import { enemyPresets, analyzeTeamMatchup } from '../engine/matchup';
 import { DEFAULT_FIELD } from '../engine/damage';
 import { TeamSlot, checkLegality, parsePokePaste, toPokePaste } from '../engine/team';
+import {
+  TeamBook, TEAMBOOK_MAX, loadTeamBook, saveTeamBook, activeEntry,
+  addTeam, duplicateTeam, renameTeam, deleteTeam, selectTeam, updateTeamSlots,
+} from '../engine/teambook';
 import { SP_PRESETS, SP_MAX, SP_TOTAL, STAT_KEYS, STAT_LABEL, spTotal } from '../engine/sp';
 import { PokeAvatar, RippleButton, TypeBadge, TiltCard } from './ui';
 
-const KEY = 'typedex_v2_team';
 function mk(name = '轰擂金刚猩'): TeamSlot {
   const p = POKEMON_BY_NAME[name] || CHAMPIONS_ROSTER[0];
   return { name: p.name, nature: '内敛', item: '无道具', ability: p.abilities[0] || '',
@@ -22,24 +25,27 @@ function mk(name = '轰擂金刚猩'): TeamSlot {
 const DEFAULT: TeamSlot[] = ['轰擂金刚猩', '炽焰咆哮虎', '席多蓝恩', '烈箭鹰', '赛富豪', '风妖精'].map(mk);
 
 export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: number } | null }) {
-  const [team, setTeam] = useState<TeamSlot[]>(() => {
-    try { const r = localStorage.getItem(KEY); if (r) return JSON.parse(r); } catch {}
-    return DEFAULT;
-  });
+  const [book, setBook] = useState<TeamBook>(() => loadTeamBook(localStorage, DEFAULT));
+  const entry = activeEntry(book);
+  const team = entry.slots;
+  const setSlots = (fn: (s: TeamSlot[]) => TeamSlot[]) =>
+    setBook(b => updateTeamSlots(b, b.active, fn(activeEntry(b).slots)));
   const [sel, setSel] = useState(0);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [paste, setPaste] = useState('');
   const [toast, setToast] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState('');
   const [enemyId, setEnemyId] = useState('meta-top6');
   const [focusEnemy, setFocusEnemy] = useState(0);
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(team)); }, [team]);
+  useEffect(() => { saveTeamBook(localStorage, book); }, [book]);
 
   const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 2200); };
   useEffect(() => {
     if (incoming && incoming.team.length) {
-      setTeam(incoming.team);
+      setBook(b => addTeam(b, `排行榜导入 ${b.teams.length + 1}`, incoming.team));
       setSel(0);
-      flash('已从热门配队排行榜载入队伍（SP 为环境主流参考）');
+      flash('已从热门配队排行榜新建队伍（SP 为环境主流参考）');
     }
   }, [incoming?.seq]);
   const slot = team[sel];
@@ -70,12 +76,16 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
   const focusSwitch = report.switchIn(Math.min(focusEnemy, enemyPreset.team.length - 1));
   const verdictColor = (v: string) => v === '优势' ? '#e8faf5' : v === '劣势' ? '#fde2e8' : '#fffdf6';
   const verdictFg = (v: string) => v === '优势' ? 'var(--mint-deep)' : v === '劣势' ? 'var(--danger)' : 'var(--ink)';
-  const update = (patch: Partial<TeamSlot>) => setTeam(t => t.map((s, i) => i === sel ? { ...s, ...patch } : s));
+  const update = (patch: Partial<TeamSlot>) => setSlots(t => t.map((s, i) => i === sel ? { ...s, ...patch } : s));
 
-  const doImport = () => {
+  const doImport = (asNew = false) => {
     const parsed = parsePokePaste(paste);
-    if (parsed.length) { setTeam(parsed); setSel(0); setPasteOpen(false); flash(`已导入 ${parsed.length} 只`); }
-    else flash('未识别到有效队伍，请检查格式');
+    if (parsed.length) {
+      if (asNew) setBook(b => addTeam(b, `导入队伍 ${b.teams.length + 1}`, parsed));
+      else setSlots(() => parsed);
+      setSel(0); setPasteOpen(false);
+      flash(`已${asNew ? '另存为' : '导入'} ${parsed.length} 只（Showdown 双向无损）`);
+    } else flash('未识别到有效队伍，请检查格式');
   };
   const doExport = () => {
     const text = toPokePaste(team);
@@ -95,12 +105,48 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
           <h1 className="outline-title mint" style={{ fontSize: 'clamp(24px, 4.5vw, 36px)', margin: '9px 0 4px' }}>
             66 点，取舍才是技术
           </h1>
-          <div className="muted">总 SP ≤ 66 · 单项 ≤ 32 · 合法性与招式学习集校验 · Showdown 互通</div>
+          <div className="muted">总 SP ≤ 66 · 单项 ≤ 32 · 合法性与招式学习集校验 · Showdown 双向无损 · 多套队伍库</div>
         </div>
         <div className="row" style={{ gap: 4 }}>
           <RippleButton sm onClick={() => setPasteOpen(s => !s)}><ClipboardPaste size={13} /> 导入/导出</RippleButton>
           <RippleButton sm onClick={doExport}><Download size={13} /> 复制队伍</RippleButton>
         </div>
+      </div>
+
+      {/* 多套队伍管理 */}
+      <div className="card card-pad" style={{ padding: '10px 14px' }}>
+        <div className="row" style={{ gap: 6 }}>
+          <FolderOpen size={15} />
+          <b style={{ fontSize: 12 }}>队伍库</b>
+          <span className="caption">{book.teams.length} / {TEAMBOOK_MAX} 套</span>
+          <select value={book.active} onChange={e => { setBook(b => selectTeam(b, e.target.value)); setSel(0); }}
+            aria-label="切换队伍"
+            style={{ flex: 1, minWidth: 130, maxWidth: 260, border: '2px solid var(--ink)', borderRadius: 8,
+              fontSize: 11, fontWeight: 800, padding: '5px 7px', background: '#fff' }}>
+            {book.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <RippleButton xs onClick={() => { setBook(b => addTeam(b, `我的队伍 ${b.teams.length + 1}`, DEFAULT)); setSel(0); flash('已新建队伍'); }}>
+            <Plus size={12} /> 新建
+          </RippleButton>
+          <RippleButton xs onClick={() => { setBook(b => duplicateTeam(b, b.active)); setSel(0); flash('已复制当前队伍'); }}>
+            <Copy size={12} /> 复制
+          </RippleButton>
+          <RippleButton xs onClick={() => { setDraftName(entry.name); setRenaming(true); }}>
+            <Pencil size={12} /> 重命名
+          </RippleButton>
+          <RippleButton xs onClick={() => { setBook(b => deleteTeam(b, b.active)); setSel(0); flash('已删除队伍'); }}
+            disabled={book.teams.length <= 1}>
+            <Trash2 size={12} /> 删除
+          </RippleButton>
+        </div>
+        {renaming && <div className="row" style={{ gap: 6, marginTop: 8 }}>
+          <input value={draftName} onChange={e => setDraftName(e.target.value)} autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') { setBook(b => renameTeam(b, b.active, draftName)); setRenaming(false); flash('已重命名'); } }}
+            placeholder="输入队伍名称" aria-label="队伍名称"
+            style={{ flex: 1, maxWidth: 260, border: '2px solid var(--ink)', borderRadius: 8, padding: '5px 8px', fontSize: 11, fontWeight: 700 }} />
+          <RippleButton xs mint onClick={() => { setBook(b => renameTeam(b, b.active, draftName)); setRenaming(false); flash('已重命名'); }}>保存</RippleButton>
+          <RippleButton xs onClick={() => setRenaming(false)}>取消</RippleButton>
+        </div>}
       </div>
 
       {/* 合法性条 */}
@@ -166,7 +212,7 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
           复用单一 DamageEngine（16 档 roll）· 威胁值 = 最优一击最大伤害% + OHKO×0.4 · 速度先手 ±6 · ≥15 优势 / ≤−15 劣势
         </div>
 
-        <div className="grid-2" style={{ gap: 14, gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, .85fr)' }}>
+        <div className="grid-2 team-matchup-grid" style={{ gap: 14 }}>
           {/* 6×6 矩阵 */}
           <div>
             <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--mint-deep)', marginBottom: 6 }}>
@@ -232,7 +278,7 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
         </div>
       </div>
 
-      <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, .85fr) minmax(0, 1.3fr)' }}>
+      <div className="grid-2 team-main-grid">
         {/* 队伍 6 只 */}
         <div className="card card-pad">
           <div className="card-head"><div className="card-title">我方 6 只</div><span className="caption">自动保存 ✓</span></div>
@@ -268,19 +314,19 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
               <PokeAvatar pokemon={p} size={36} />
               <div><div className="card-title">{p.name}</div><div className="muted">#{sel + 1} / 6 · {p.en}</div></div>
             </div>
-            <RippleButton xs onClick={() => setTeam(t => t.map((s, i) => i === sel ? mk() : s))}>重置</RippleButton>
+            <RippleButton xs onClick={() => setSlots(t => t.map((s, i) => i === sel ? mk() : s))}>重置</RippleButton>
           </div>
 
           <div className="grid-2" style={{ gap: 8 }}>
             <div className="field"><label>宝可梦</label>
               <select value={slot.name} onChange={e => {
                 const np = POKEMON_BY_NAME[e.target.value];
-                setTeam(t => t.map((s, i) => i === sel ? { ...mk(np.name), nature: s.nature, sp: s.sp } : s));
+                setSlots(t => t.map((s, i) => i === sel ? { ...mk(np.name), nature: s.nature, sp: s.sp } : s));
               }}>{CHAMPIONS_ROSTER.map(x => <option key={x.id} value={x.name}>{x.name}</option>)}</select>
             </div>
             <div className="field"><label>性格</label>
               <select value={slot.nature} onChange={e => update({ nature: e.target.value })}>
-                {Object.keys({ 固执: 1, 开朗: 1, 胆小: 1, 内敛: 1, 保守: 1, 温和: 1, 大胆: 1, 沉着: 1, 慎重: 1, 淘气: 1, 认真: 1 }).map(n => <option key={n}>{n}</option>)}
+                {Object.keys(NATURE_EN).map(n => <option key={n}>{n}</option>)}
               </select></div>
             <div className="field"><label>特性</label>
               <select value={slot.ability} onChange={e => update({ ability: e.target.value })}>
@@ -315,7 +361,7 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
               </select>
             </div>
           </div>
-          <div className="grid-3" style={{ gap: 7 }}>
+          <div className="grid-3 sp-grid" style={{ gap: 7 }}>
             {STAT_KEYS.map(k => <div key={k} className="field">
               <label>{STAT_LABEL[k]} · 基础 {p.base[k]}</label>
               <div className="row" style={{ gap: 3 }}>
@@ -347,10 +393,11 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
           <textarea rows={8} value={paste} onChange={e => setPaste(e.target.value)}
             placeholder="粘贴 Showdown 队伍文本，每行一只…" style={{ fontFamily: 'var(--font-num)', fontSize: 11 }} />
           <div className="row" style={{ marginTop: 9, justifyContent: 'space-between' }}>
-            <span className="muted">按官方精确换算导入：前 4 EV = 1 SP，此后每 8 EV = 1 SP（252 EV = 32 SP）。</span>
+            <span className="muted">标准 Showdown 英文格式双向无损 · Lv50 · EV 换算：前 4 EV = 1 SP，此后每 8 EV = 1 SP（252 EV = 32 SP）。</span>
             <div className="row" style={{ gap: 4 }}>
               <RippleButton sm onClick={() => navigator.clipboard?.writeText(paste).then(() => flash('已复制'))}><Save size={12} /> 复制</RippleButton>
-              <RippleButton sm mint onClick={doImport}><Upload size={12} /> 导入队伍</RippleButton>
+              <RippleButton sm onClick={() => doImport(true)}><Upload size={12} /> 另存为新队伍</RippleButton>
+              <RippleButton sm mint onClick={() => doImport(false)}><Upload size={12} /> 覆盖当前</RippleButton>
             </div>
           </div>
         </motion.div>

@@ -32,7 +32,7 @@ try {
   esbuild.buildSync({
     entryPoints: [
       'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
-      'src/engine/abilities.ts', 'src/engine/leaderboard.ts',
+      'src/engine/abilities.ts', 'src/engine/leaderboard.ts', 'src/engine/teambook.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -49,6 +49,7 @@ try {
   const history = load('engine/history.js');
   const abil = load('engine/abilities.js');
   const lb = load('engine/leaderboard.js');
+  const book = load('engine/teambook.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -317,6 +318,87 @@ try {
     // 真实队伍可能含双 Mega 石（选手按对局择一 Mega），导入后由工坊合法性校验提示，属预期决策辅助
     const issues = team.checkLegality(slots);
     assert.ok(Array.isArray(issues) && issues.every(x => ['error', 'warn'].includes(x.level)));
+  });
+
+  console.log('\n[4d/5] 阶段 C：多套队伍管理与 Showdown 双向无损');
+  const sampleTeam = [
+    { name: '轰擂金刚猩', nature: '固执', item: '生命宝珠', ability: 'grassy-surge',
+      sp: { hp: 4, atk: 32, def: 0, spa: 0, spd: 2, spe: 28 }, moves: ['木槌', '青草滑梯', '蛮力', '守住'] },
+    { name: '超级沙奈朵', nature: '内敛', item: '无道具', ability: '同步',
+      sp: { hp: 0, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 }, moves: ['月亮之力', '精神强念', '守住'] },
+  ];
+  check('Showdown 标准英文格式导出 + 双向无损 round-trip（含 Mega）', () => {
+    const text = team.toPokePaste(sampleTeam);
+    assert.ok(text.includes('Rillaboom @ Life Orb'), '物种/道具应为英文');
+    assert.ok(text.includes('Ability: Grassy Surge'), '特性应为英文');
+    assert.ok(text.includes('Adamant Nature'), '性格应为英文');
+    assert.ok(text.includes('Level: 50'), '应标注 Champions Lv50');
+    assert.ok(text.includes('Gardevoir-Mega'), 'Mega 应为 Showdown 标准写法');
+    assert.ok(text.includes('EVs: 28 HP / 252 Atk / 12 SpD / 220 Spe'), `EV 精确逆算异常:\n${text}`);
+    assert.ok(text.includes('- Wood Hammer'), '招式应为英文');
+    const back = team.parsePokePaste(text);
+    assert.deepEqual(back, sampleTeam, '导出→导入应逐字段无损还原');
+  });
+  check('中英文混合导入标准化（物种/道具/特性/性格/招式）', () => {
+    const mix = team.parsePokePaste(
+      'Incineroar @ 突击背心\nAbility: Intimidate\nEVs: 252 HP / 4 Atk / 252 SpD\nCareful Nature\n- 拍落\n- Flare Blitz');
+    assert.equal(mix.length, 1);
+    assert.equal(mix[0].name, '炽焰咆哮虎');
+    assert.equal(mix[0].item, '突击背心');
+    assert.equal(mix[0].ability, '威吓');
+    assert.equal(mix[0].nature, '慎重');
+    assert.deepEqual(mix[0].moves, ['拍落', '闪焰冲锋']);
+    assert.equal(mix[0].sp.hp, 32);
+    assert.equal(mix[0].sp.atk, 1);
+    assert.equal(mix[0].sp.spd, 32);
+  });
+  check('多套队伍库 CRUD / 套数上限 / 至少保留一套', () => {
+    let b = book.emptyTeamBook(sampleTeam);
+    assert.equal(b.teams.length, 1);
+    const id1 = b.active;
+    b = book.addTeam(b, '雨天', sampleTeam);
+    assert.equal(b.teams.length, 2);
+    assert.equal(book.activeEntry(b).name, '雨天');
+    b = book.renameTeam(b, b.active, '雨天进攻');
+    assert.equal(book.activeEntry(b).name, '雨天进攻');
+    b = book.duplicateTeam(b, b.active);
+    assert.equal(b.teams.length, 3);
+    assert.ok(book.activeEntry(b).name.includes('副本'));
+    b = book.selectTeam(b, id1);
+    assert.equal(book.activeEntry(b).id, id1);
+    b = book.deleteTeam(b, id1);
+    assert.equal(b.teams.length, 2);
+    assert.notEqual(b.active, id1);
+    for (let i = 0; i < 20; i++) b = book.addTeam(b, `T${i}`, sampleTeam);
+    assert.equal(b.teams.length, book.TEAMBOOK_MAX, '套数应受上限约束');
+    while (b.teams.length > 1) b = book.deleteTeam(b, b.active);
+    b = book.deleteTeam(b, b.active);
+    assert.equal(b.teams.length, 1, '至少保留一套');
+  });
+  check('旧版单套存档自动迁移 + 持久化', () => {
+    const store = new Map();
+    const mock = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, v) };
+    mock.setItem(book.LEGACY_TEAM_KEY, JSON.stringify(sampleTeam));
+    const migrated = book.loadTeamBook(mock, sampleTeam);
+    assert.equal(migrated.teams.length, 1);
+    assert.equal(migrated.teams[0].slots.length, 2);
+    assert.ok(store.has(book.TEAMBOOK_KEY), '应写入新格式存档');
+    const edited = book.updateTeamSlots(migrated, migrated.active, [sampleTeam[0]]);
+    book.saveTeamBook(mock, edited);
+    assert.equal(book.loadTeamBook(mock, sampleTeam).teams[0].slots.length, 1);
+  });
+  check('移动端适配：浮窗抽屉 / 队伍工坊单列 / 触屏禁用倾斜', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'src/styles.css'), 'utf8');
+    const hudSrc = fs.readFileSync(path.join(ROOT, 'src/components/HudOverlay.tsx'), 'utf8');
+    const teamSrc = fs.readFileSync(path.join(ROOT, 'src/components/TeamPanel.tsx'), 'utf8');
+    const uiSrc = fs.readFileSync(path.join(ROOT, 'src/components/ui.tsx'), 'utf8');
+    assert.ok(css.includes('.floating-panel.mobile'), '缺移动端浮窗抽屉样式');
+    assert.ok(css.includes('.team-matchup-grid, .team-main-grid { grid-template-columns: 1fr; }'), '缺窄屏单列塌陷');
+    assert.ok(css.includes('.sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), '缺 SP 双列布局');
+    assert.ok(css.includes('touch-action: none'), '缺浮窗标题栏触摸拖拽约束');
+    assert.ok(hudSrc.includes("matchMedia('(max-width: 640px)')"), 'HUD 缺小屏检测');
+    assert.ok(!/gridTemplateColumns:/.test(teamSrc), 'TeamPanel 不应有内联列宽覆盖媒体查询');
+    assert.ok(uiSrc.includes('(hover: hover) and (pointer: fine) and (min-width: 641px)'), 'TiltCard 应仅桌面启用');
   });
 
   console.log('\n[5/5] 界面引用完整性');

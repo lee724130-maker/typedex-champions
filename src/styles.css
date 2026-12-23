@@ -80,6 +80,10 @@ button { cursor: pointer; }
 .grid-2 { display: grid; gap: 13px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { display: grid; gap: 11px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 队伍工坊：按内容权重分配列宽，窄屏由媒体查询塌陷为单列 */
+.team-matchup-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+.team-main-grid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr); }
+.sp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* 按钮 */
 .btn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -175,9 +179,13 @@ button { cursor: pointer; }
   box-shadow: 0 18px 48px rgba(0,0,0,.35), 0 0 0 4px rgba(94,234,212,.16); backdrop-filter: blur(10px); overflow: hidden; }
 .floating-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; cursor: grab;
   background: rgba(94,234,212,.12); font-family: var(--font-display); font-weight: 800; font-size: 12px;
-  border-bottom: 1px solid rgba(94,234,212,.25); }
+  border-bottom: 1px solid rgba(94,234,212,.25); touch-action: none; }
 .floating-head:active { cursor: grabbing; }
-.floating-body { padding: 10px 12px 13px; font-size: 12px; max-height: 50vh; overflow-y: auto; }
+.floating-body { padding: 10px 12px 13px; font-size: 12px; max-height: 50vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.floating-panel.mobile { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-width: none;
+  border-radius: 16px; box-shadow: 0 -8px 36px rgba(0,0,0,.45), 0 0 0 3px rgba(94,234,212,.18); }
+.floating-panel.mobile .floating-head { cursor: default; }
+.floating-panel.mobile .floating-body { max-height: 62vh; }
 .tilt-card { transform-style: preserve-3d; will-change: transform; }
 
 .gooey { display: inline-flex; gap: 4px; }
@@ -185,12 +193,21 @@ button { cursor: pointer; }
 .gooey span:nth-child(2){animation-delay:.12s} .gooey span:nth-child(3){animation-delay:.24s}
 @keyframes bounce { 0%,80%,100%{transform:translateY(0) scale(.85)} 40%{transform:translateY(-6px) scale(1.15)} }
 
-@media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 900px) {
+  .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .team-matchup-grid, .team-main-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 640px) {
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
-  .tabbar-btn { font-size: 10px; gap: 2px; padding: 9px 2px; }
+  .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabbar-btn { flex-direction: column; gap: 2px; padding: 7px 1px; font-size: 9px;
+    white-space: normal; line-height: 1.15; min-width: 0; }
+  .tabbar-btn svg { width: 13px; height: 13px; flex: none; }
   .tabbar-btn span { display: none; }
   .app-shell { padding: 12px 10px 60px; }
+  .card-pad { padding: 11px; }
+  .card-head { gap: 6px; }
+  .data-table, .matrix { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

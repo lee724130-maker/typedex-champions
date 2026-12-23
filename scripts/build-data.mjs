@@ -140,13 +140,27 @@ const moveIdentifierSet = new Set([...json('moves_moves.json').filter(m => m.inC
 
 // —— 中文特性/道具映射 ——
 const abilZhMap = {};
+const showdownAbilityByNorm = {};
 const abilitiesRaw = json('abilities_abilities.json');
 (Array.isArray(abilitiesRaw) ? abilitiesRaw : Object.values(abilitiesRaw)).forEach(a => {
   const en = a.name || a.identifier;
   abilZhMap[norm(en)] = abilZh[norm(en)] || en;
+  showdownAbilityByNorm[norm(en)] = en; // Showdown 官方英文名（用于 Showdown 文本无损导出）
 });
 // Z-A / M-D 新增特性，abilities.csv 无简中词条，按官方简中补录
 Object.assign(abilZhMap, { commander: '指挥', stormdrain: '引水' });
+const abilityEnByZh = {};
+Object.entries(abilZhMap).forEach(([k, zh]) => {
+  if (showdownAbilityByNorm[k] && norm(zh) !== k) abilityEnByZh[zh] = showdownAbilityByNorm[k];
+});
+// Z-A / M-D 新增特性及未收录 slug → Showdown 标准英文名（保证全 202 个在役特性可无损导出）
+Object.assign(abilityEnByZh, {
+  指挥: 'Commander', 引水: 'Storm Drain',
+  'grassy-surge': 'Grassy Surge', 'psychic-surge': 'Psychic Surge',
+  'dragons-maw': "Dragon's Maw", 'emergency-exit': 'Emergency Exit',
+  fluffy: 'Fluffy', 'good-as-gold': 'Good as Gold',
+  'slow-start': 'Slow Start', transistor: 'Transistor', 'water-veil': 'Water Veil',
+});
 const itemOut = (Array.isArray(json('items_items.json')) ? json('items_items.json') : Object.values(json('items_items.json')))
   .map(i => {
     const en = i.name || i.identifier;
@@ -302,6 +316,7 @@ const out = {
   pokemon: pokemonOut,
   moves: movesOut,
   items: itemOut,
+  abilityEn: abilityEnByZh, // 中文特性 → Showdown 官方英文名，用于完整格式无损导出
   types: Object.keys(TYPE_ZH).map(k => TYPE_ZH[k]),
   typeEn: TYPE_EN,
   meta: {

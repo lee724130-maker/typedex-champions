@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { TYPE_META } from '../data/typesColor';
 import { Pokemon } from '../data';
@@ -30,9 +30,19 @@ export function BeamButton({ children, onClick }: { children: React.ReactNode; o
 
 export function TiltCard({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [tilt, setTilt] = useState(false);
+  // 仅精确指针 + 宽屏启用 3D 倾斜；触屏/小屏退化为普通卡片，避免编辑表单时误触与眩晕
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 641px)');
+    const sync = () => setTilt(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   const x = useMotionValue(0), y = useMotionValue(0);
   const rx = useSpring(useTransform(y, [-0.5, 0.5], [5, -5]), { stiffness: 220, damping: 22 });
   const ry = useSpring(useTransform(x, [-0.5, 0.5], [-5, 5]), { stiffness: 220, damping: 22 });
+  if (!tilt) return <div className={className}>{children}</div>;
   return (
     <motion.div ref={ref} className={`tilt-card ${className}`} style={{ rotateX: rx, rotateY: ry, perspective: 900 }}
       onPointerMove={e => { const r = ref.current?.getBoundingClientRect(); if (!r) return;
