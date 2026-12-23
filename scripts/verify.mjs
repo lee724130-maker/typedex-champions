@@ -31,7 +31,7 @@ function check(label, fn) {
 try {
   esbuild.buildSync({
     entryPoints: [
-      'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts',
+      'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -45,6 +45,7 @@ try {
   const meta = load('data/meta.js');
   const reg = load('data/regulation-md.js');
   const matchup = load('engine/matchup.js');
+  const history = load('engine/history.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -139,17 +140,21 @@ try {
     assert.deepEqual(parsed[0].moves, ['木槌', '青草滑梯']);
     assert.equal(team.checkLegality(parsed).length, 0, '合法队伍不应有问题');
   });
-  check('M-D：禁止重复持有物', () => {
+  check('M-D：禁止重复持有物（标记全部涉及槽位）', () => {
     const base = team.parsePokePaste('Rillaboom @ Life Orb\nAbility: Grassy Surge\nEVs: 252 Atk\nAdamant Nature\n- Wood Hammer');
     const errs = team.checkLegality([...base, { ...base[0] }]).filter(x => x.level === 'error');
-    assert.ok(errs.some(e => /重复持有物/.test(e.message)), '未拦下重复持有物');
+    const dup = errs.find(e => /重复持有物/.test(e.message));
+    assert.ok(dup, '未拦下重复持有物');
+    assert.deepEqual(dup.slots, [0, 1], `重复持有物槽位=${JSON.stringify(dup.slots)}`);
   });
-  check('M-D：每场限一次 Mega', () => {
+  check('M-D：每场限一次 Mega（标记全部涉及槽位）', () => {
     const errs = team.checkLegality([
       { name: '超级沙奈朵', nature: '内敛', item: '无道具', ability: '同步', sp: { hp: 0, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 }, moves: ['月亮之力'] },
       { name: '超级暴飞龙', nature: '开朗', item: '无道具', ability: '威吓', sp: { hp: 0, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 }, moves: ['龙爪'] },
     ]).filter(x => x.level === 'error');
-    assert.ok(errs.some(e => /只能超级进化一次/.test(e.message)), '未拦下双 Mega');
+    const mega = errs.find(e => /只能超级进化一次/.test(e.message));
+    assert.ok(mega, '未拦下双 Mega');
+    assert.deepEqual(mega.slots, [0, 1], `双 Mega 槽位=${JSON.stringify(mega.slots)}`);
   });
   check('M-D：甲贺忍蛙牵绊变身锁定', () => {
     const errs = team.checkLegality([
@@ -176,6 +181,22 @@ try {
     for (const row of report.matrix) for (const cell of row) {
       if (cell) assert.ok(['优势', '均势', '劣势'].includes(cell.verdict));
     }
+  });
+
+  check('阶段 B：伤害快照保存 / 差异对比 / 上限裁剪', () => {
+    const a = { pokemon: data.getPokemon('轰擂金刚猩'), nature: '固执', sp: { hp: 0, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 }, item: '生命宝珠', ability: '草丛之主' };
+    const d = { pokemon: data.getPokemon('席多蓝恩'), nature: '内敛', sp: { hp: 32, atk: 0, def: 0, spa: 32, spd: 0, spe: 2 }, item: '无道具', ability: '引火' };
+    const s1 = history.makeSnapshot(a, d, dmg.DEFAULT_FIELD, '木槌');
+    assert.ok(s1 && s1.minPct > 0 && s1.label.includes('轰擂金刚猩'));
+    // 不同 SP 分配应产出不同伤害
+    const a2 = { ...a, sp: { ...a.sp, atk: 0 } };
+    const s2 = history.makeSnapshot(a2, d, dmg.DEFAULT_FIELD, '木槌');
+    assert.ok(s2 && s2.maxPct < s1.maxPct, '降低攻击 SP 后伤害应下降');
+    const diff = history.diffSnapshot(s1, s2);
+    assert.ok(diff.max > 0, '差异对比应为正');
+    let list = [];
+    for (let i = 0; i < 15; i++) list = history.saveSnapshot(list, { ...s1, id: i });
+    assert.equal(list.length, history.HISTORY_MAX, '历史应裁剪到上限');
   });
 
   console.log('\n[5/5] 界面引用完整性');

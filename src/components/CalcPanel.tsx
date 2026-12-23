@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeftRight, Shield, SlidersHorizontal, Zap, Gauge, Crosshair } from 'lucide-react';
+import { ArrowLeftRight, Shield, SlidersHorizontal, Zap, Gauge, Crosshair, History, Save, Trash2, Play } from 'lucide-react';
 import { POKEMON_BY_NAME, getMove, CHAMPIONS_ROSTER, Pokemon } from '../data';
 import { Combatant, Field, DEFAULT_FIELD, computeDamage, computeMoves, matchupMatrix, DamageResult } from '../engine/damage';
 import { calcStat, SP_PRESETS, NATURES, STAT_KEYS, STAT_LABEL, spTotal } from '../engine/sp';
 import { speedTiers } from '../engine/analysis';
 import { META_TOP20 } from '../data/meta';
+import { CalcSnapshot, makeSnapshot, saveSnapshot, loadHistory, persistHistory, diffSnapshot } from '../engine/history';
 import { PokeAvatar, RippleButton, TypeBadge, TiltCard, Gooey } from './ui';
 
 function mk(p: Pokemon, nature = '内敛', spKey = '极速特攻'): Combatant {
@@ -20,7 +21,11 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
   const [field, setField] = useState<Field>(DEFAULT_FIELD);
   const [sub, setSub] = useState<'single' | 'matrix' | 'speed' | 'coverage'>('single');
   const [showParams, setShowParams] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<CalcSnapshot[]>(() => loadHistory());
+  const [toast, setToast] = useState('');
   const [focusMove, setFocusMove] = useState('魔法闪耀');
+  useEffect(() => { persistHistory(history); }, [history]);
   const [myTeam, setMyTeam] = useState<Pokemon[]>(() =>
     ['轰擂金刚猩', '炽焰咆哮虎', '席多蓝恩', '烈箭鹰', '赛富豪', '风妖精'].map(n => POKEMON_BY_NAME[n]).filter(Boolean));
   const [oppTeam, setOppTeam] = useState<Pokemon[]>(() =>
@@ -38,6 +43,18 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
 
   const setF = (p: Partial<Field>) => setField(f => ({ ...f, ...p }));
   const swap = () => { setAttacker(defender); setDefender(attacker); };
+  const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 1800); };
+  const doSave = () => {
+    const snap = makeSnapshot(attacker, defender, field, focus.move.name);
+    if (!snap) return;
+    setHistory(h => saveSnapshot(h, snap));
+    setShowHistory(true);
+    flash('已保存当前伤害快照');
+  };
+  const doReplay = (s: CalcSnapshot) => {
+    setAttacker(s.attacker); setDefender(s.defender); setField(s.field); setFocusMove(s.moveName); setSub('single');
+    flash('已回放该配置');
+  };
 
   return (
     <div className="stack">
@@ -50,10 +67,45 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
           <div className="muted">Champions 官方精确式（1 SP = +1）· 单一引擎 · Lv50 / IV31 / 单项 SP≤32 · 含 Ver.1.3.0 平衡更新</div>
         </div>
         <div className="row" style={{ gap: 4 }}>
+          <RippleButton sm onClick={() => setShowHistory(s => !s)}><History size={13} /> 对抗历史{history.length ? ` (${history.length})` : ''}</RippleButton>
           {([['single', '单招'], ['matrix', '6v6 矩阵'], ['speed', '速度线'], ['coverage', '打击面']] as const).map(([k, l]) =>
             <RippleButton key={k} sm active={sub === k} onClick={() => setSub(k)}>{l}</RippleButton>)}
         </div>
       </div>
+
+      {showHistory && (
+        <div className="card card-pad">
+          <div className="card-head">
+            <div className="card-title"><History size={15} /> 伤害计算对抗历史 · 对比不同 SP / 道具 / 场地</div>
+            <div className="row" style={{ gap: 4 }}>
+              {toast && <span className="caption" style={{ background: '#e8faf5' }}>{toast}</span>}
+              <RippleButton xs onClick={doSave}><Save size={11} /> 保存当前</RippleButton>
+              <RippleButton xs onClick={() => { setHistory([]); flash('已清空历史'); }}><Trash2 size={11} /> 清空</RippleButton>
+            </div>
+          </div>
+          {!history.length ? <div className="muted" style={{ fontSize: 11 }}>
+            暂无快照。调整 SP 分配 / 道具 / 场地后点「保存快照对比」，即可回看与回放各配置的伤害差异。
+          </div> : <div className="stack" style={{ gap: 6 }}>
+            {history.map(s => {
+              const d = diffSnapshot(s, focus);
+              const fmt = (n: number) => n > 0 ? `+${n}` : `${n}`;
+              return <div key={s.id} className="row" style={{ justifyContent: 'space-between', gap: 8,
+                border: '1.5px solid var(--ink-2)', borderRadius: 8, padding: '6px 9px', background: '#fffdf6', fontSize: 11 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800 }}>{s.label}</div>
+                  <div className="muted" style={{ fontSize: 10 }}>
+                    {new Date(s.ts).toLocaleTimeString('zh-CN', { hour12: false })} · {s.minPct}–{s.maxPct}% · OHKO {s.ohkoChance}%
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="caption" title="相对当前一击的伤害区间差">Δ {fmt(d.min)}~{fmt(d.max)}%</span>
+                  <RippleButton xs onClick={() => doReplay(s)}><Play size={11} /> 回放</RippleButton>
+                </div>
+              </div>;
+            })}
+          </div>}
+        </div>
+      )}
 
       {sub === 'single' && (
         <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)' }}>
@@ -181,6 +233,9 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
                 {focus.ohkoChance === 100 ? '必定 OHKO' : focus.ohkoChance > 0 ? `${focus.ohkoChance}% 概率 OHKO` : `存活 · 至少剩 ${focus.remainingMin}%`}
               </div>
               <div className="muted" style={{ color: '#a99cc9', marginTop: 12 }}>16 档随机伤害（0.85–1.00）· {field.critical ? '要害' : '未要害'}</div>
+              <div style={{ marginTop: 10 }}>
+                <RippleButton xs mint onClick={doSave}><Save size={12} /> 保存快照对比</RippleButton>
+              </div>
             </div></TiltCard>
 
             <div className="card card-pad">

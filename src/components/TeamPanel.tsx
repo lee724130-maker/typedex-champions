@@ -38,6 +38,15 @@ export function TeamPanel() {
   const slot = team[sel];
   const p = POKEMON_BY_NAME[slot.name] || CHAMPIONS_ROSTER[0];
   const issues = checkLegality(team);
+  // 槽位级冲突映射：用于把重复持有物 / Mega 次数 / 牵绊变身高亮到具体卡片
+  const slotErrors = new Map<number, string[]>();
+  const slotWarns = new Map<number, string[]>();
+  issues.forEach(x => {
+    const target = x.level === 'error' ? slotErrors : slotWarns;
+    x.slots.forEach(s => { const arr = target.get(s) || []; arr.push(x.message); target.set(s, arr); });
+  });
+  const dupItems = new Set(issues.filter(x => /重复持有物/.test(x.message))
+    .flatMap(x => x.message.match(/「([^」]+)」/)?.[1] ? [x.message.match(/「([^」]+)」/)![1]] : []));
   const used = spTotal(slot.sp);
   const allies = team.map(s => POKEMON_BY_NAME[s.name]).filter(Boolean);
   const weaknesses = teamThreats(allies).slice(0, 8);
@@ -96,9 +105,11 @@ export function TeamPanel() {
           <span className="muted">名单 / 学习集 / SP 预算 / 禁止重复持有物 / 每场一次 Mega</span>
         </div>
         {issues.length > 0 && <div className="stack" style={{ gap: 4, marginTop: 8 }}>
-          {issues.slice(0, 6).map((x, i) => <div key={i} style={{ fontSize: 11, color: x.level === 'error' ? 'var(--danger)' : '#92400e' }}>
-            #{x.slot + 1} · {x.message}
-          </div>)}
+          {issues.slice(0, 6).map((x, i) => <button key={i} onClick={() => setSel(x.slot)}
+            style={{ fontSize: 11, color: x.level === 'error' ? 'var(--danger)' : '#92400e', textAlign: 'left',
+              background: 'transparent', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline dotted' }}>
+            #{x.slots.map(s => s + 1).join('/#')} · {x.message}
+          </button>)}
         </div>}
       </div>
 
@@ -221,14 +232,19 @@ export function TeamPanel() {
           <div className="stack" style={{ gap: 7 }}>
             {team.map((s, i) => {
               const pk = POKEMON_BY_NAME[s.name]; if (!pk) return null;
-              return <motion.button key={i} layout onClick={() => setSel(i)}
+              const es = slotErrors.get(i), ws = slotWarns.get(i);
+              const border = es ? '2.5px solid var(--danger)' : sel === i ? '2.5px solid var(--mint-deep)' : '1.8px solid var(--ink)';
+              const bg = es ? '#fff3f5' : sel === i ? '#e8faf5' : '#fff';
+              return <motion.button key={i} layout onClick={() => setSel(i)} title={[...(es || []), ...(ws || [])].join('；')}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', borderRadius: 9,
-                  border: sel === i ? '2.5px solid var(--mint-deep)' : '1.8px solid var(--ink)',
-                  background: sel === i ? '#e8faf5' : '#fff', padding: '7px 9px' }}>
+                  border, background: bg, padding: '7px 9px' }}>
                 <PokeAvatar pokemon={pk} size={30} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ fontSize: 12 }}>{pk.name}</b>
-                  <div className="muted" style={{ fontSize: 10 }}>{s.nature} · {s.item} · SP {spTotal(s.sp)}/66</div>
+                  <b style={{ fontSize: 12 }}>{pk.name} {es && <span style={{ color: 'var(--danger)', fontSize: 11 }}>⚠</span>}</b>
+                  <div className="muted" style={{ fontSize: 10 }}>
+                    {s.nature} · <span style={dupItems.has(s.item) ? { color: 'var(--danger)', fontWeight: 900 } : undefined}>{s.item}</span> · SP {spTotal(s.sp)}/66
+                  </div>
+                  {es && <div style={{ fontSize: 9, color: 'var(--danger)', fontWeight: 800, marginTop: 2 }}>{es[0]}</div>}
                 </div>
                 <div className="row" style={{ gap: 2 }}>{pk.types.map(t => <TypeBadge key={t} type={t} small />)}</div>
               </motion.button>;
@@ -263,14 +279,21 @@ export function TeamPanel() {
               <select value={slot.ability} onChange={e => update({ ability: e.target.value })}>
                 {(p.abilities.length ? p.abilities : ['—']).map(a => <option key={a}>{a}</option>)}
               </select></div>
-            <div className="field"><label>携带道具</label>
-              <select value={slot.item} onChange={e => update({ item: e.target.value })}>
+            <div className="field"><label style={dupItems.has(slot.item) ? { color: 'var(--danger)' } : undefined}>
+              携带道具 {dupItems.has(slot.item) && '⚠ 重复'}
+            </label>
+              <select value={slot.item} onChange={e => update({ item: e.target.value })}
+                style={dupItems.has(slot.item) ? { borderColor: 'var(--danger)', background: '#fff3f5' } : undefined}>
                 {Array.from(new Set([
                   '无道具', '生命宝珠', '气势披带', '聚焦镜', '吃剩的东西',
                   '专爱眼镜', '专爱头巾', '突击背心', '弱点保险', '剧毒宝珠', '火焰宝珠', '活力宝珠', '镜像香草',
                 ])).map(x => <option key={x}>{x}</option>)}
               </select></div>
           </div>
+          {(slotErrors.get(sel)?.length || slotWarns.get(sel)?.length) ? <div style={{ marginTop: 8, fontSize: 10,
+            color: 'var(--danger)', background: '#fff3f5', border: '1.5px solid var(--danger)', borderRadius: 7, padding: '5px 8px' }}>
+            {[...(slotErrors.get(sel) || []), ...(slotWarns.get(sel) || [])].map((m, k) => <div key={k}>⚠ {m}</div>)}
+          </div> : null}
 
           <div className="divider" />
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>

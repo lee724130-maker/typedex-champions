@@ -21,6 +21,7 @@ const EN_NATURE: Record<string, string> = {
 
 export interface LegalityIssue {
   slot: number;
+  slots: number[];       // 涉及的全部槽位（用于界面精确定位高亮）
   level: 'error' | 'warn';
   message: string;
 }
@@ -29,20 +30,23 @@ export interface LegalityIssue {
 export function checkLegality(team: TeamSlot[]): LegalityIssue[] {
   const issues: LegalityIssue[] = [];
   const itemOwners = new Map<string, number[]>();
-  let megaCount = 0;
+  const megaOwners: number[] = [];
+
+  const add = (slot: number, level: 'error' | 'warn', message: string, slots?: number[]) =>
+    issues.push({ slot, slots: slots || [slot], level, message });
 
   team.forEach((s, i) => {
     const p = POKEMON_BY_NAME[s.name];
-    if (!p) { issues.push({ slot: i, level: 'error', message: `未找到宝可梦「${s.name}」` }); return; }
-    if (!p.inChampions) issues.push({ slot: i, level: 'error', message: `${p.name} 不在 Champions M-D 可用名单` });
+    if (!p) { add(i, 'error', `未找到宝可梦「${s.name}」`); return; }
+    if (!p.inChampions) add(i, 'error', `${p.name} 不在 Champions M-D 可用名单`);
     const total = spTotal(s.sp);
-    if (total > SP_TOTAL) issues.push({ slot: i, level: 'error', message: `${p.name} SP 总计 ${total} > ${SP_TOTAL}` });
+    if (total > SP_TOTAL) add(i, 'error', `${p.name} SP 总计 ${total} > ${SP_TOTAL}`);
     Object.entries(s.sp).forEach(([k, v]) => {
-      if (v > SP_MAX || v < 0) issues.push({ slot: i, level: 'error', message: `${p.name} ${k} SP 越界 (${v})` });
+      if (v > SP_MAX || v < 0) add(i, 'error', `${p.name} ${k} SP 越界 (${v})`);
     });
     s.moves.forEach(m => {
-      if (!MOVE_BY_NAME[m]) issues.push({ slot: i, level: 'warn', message: `${p.name} 招式「${m}」不在 Champions 可用招式库` });
-      else if (!p.learnset.includes(m)) issues.push({ slot: i, level: 'warn', message: `${p.name} 可能学不会「${m}」` });
+      if (!MOVE_BY_NAME[m]) add(i, 'warn', `${p.name} 招式「${m}」不在 Champions 可用招式库`);
+      else if (!p.learnset.includes(m)) add(i, 'warn', `${p.name} 可能学不会「${m}」`);
     });
 
     // M-D：禁止 2 只及以上携带相同持有物
@@ -52,20 +56,19 @@ export function checkLegality(team: TeamSlot[]): LegalityIssue[] {
       itemOwners.set(s.item, owners);
     }
     // M-D：每场对战只能超级进化一次
-    if (/^超级/.test(p.name) || /超级石/.test(s.item)) megaCount++;
+    if (/^超级/.test(p.name) || /超级石/.test(s.item)) megaOwners.push(i);
     // M-D：甲贺忍蛙（牵绊变身）无法训练更改特性
     if (p.en === 'greninja' || p.en === 'greninja-battle-bond') {
-      if (s.ability !== '牵绊变身') issues.push({ slot: i, level: 'error', message: 'M-D 中甲贺忍蛙必须为「牵绊变身」，且无法更改' });
+      if (s.ability !== '牵绊变身') add(i, 'error', 'M-D 中甲贺忍蛙必须为「牵绊变身」，且无法更改');
     }
   });
 
   itemOwners.forEach((owners, item) => {
-    if (owners.length >= 2) issues.push({
-      slot: owners[0], level: 'error',
-      message: `M-D 禁止重复持有物：「${item}」被 #${owners.map(i => i + 1).join(' / #')} 同时携带`,
-    });
+    if (owners.length >= 2) add(owners[0], 'error',
+      `M-D 禁止重复持有物：「${item}」被 #${owners.map(i => i + 1).join(' / #')} 同时携带`, owners);
   });
-  if (megaCount >= 2) issues.push({ slot: 0, level: 'error', message: `M-D 每场只能超级进化一次（当前 ${megaCount} 处 Mega 配置）` });
+  if (megaOwners.length >= 2) add(megaOwners[0], 'error',
+    `M-D 每场只能超级进化一次（当前 ${megaOwners.length} 处 Mega 配置）`, megaOwners);
 
   return issues;
 }
