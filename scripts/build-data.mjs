@@ -118,6 +118,8 @@ const abilitiesRaw = json('abilities_abilities.json');
   const en = a.name || a.identifier;
   abilZhMap[norm(en)] = abilZh[norm(en)] || en;
 });
+// Z-A / M-D 新增特性，abilities.csv 无简中词条，按官方简中补录
+Object.assign(abilZhMap, { commander: '指挥', stormdrain: '引水' });
 const itemOut = (Array.isArray(json('items_items.json')) ? json('items_items.json') : Object.values(json('items_items.json')))
   .map(i => {
     const en = i.name || i.identifier;
@@ -145,8 +147,8 @@ const MD_SEASON_ADDITIONS = [
   'latias', 'latios', 'porygon-z', 'cobalion', 'terrakion', 'virizion', 'greninja',
   'graffalai', 'flamigo', 'dondozo', 'tatsugiri', 'tatsugiri-curly', 'tatsugiri-droopy',
   'tatsugiri-stretchy',
-  // M-D 新增 4 个超级进化
-  'mega-latias', 'mega-latios', 'mega-heatran', 'mega-tatsugiri',
+  // M-D 新增 4 个超级进化 + 超级雷丘 Y（Pikalytics M-D 顶级队伍已出现）
+  'mega-latias', 'mega-latios', 'mega-heatran', 'mega-tatsugiri', 'mega-raichu-y',
   // M-D 主流补录实体
   'mega-metagross', 'mega-salamence', 'indeedee', 'mega-floette',
 ].map(slug);
@@ -189,15 +191,27 @@ for (const r of roster) {
 }
 
 // 补录 M-D 主流但 4 月首发名单未收录的确定实体（官方种族值，Gen 6 起稳定）
+// 2026-12-23 补录：M-D 新增 4 Mega + 超级雷丘 Y，来源 Pokémon Database（与 52poke 种族值总和交叉印证）
 const MD_EXTRA_ENTITIES = {
   'mega-metagross': { types: ['steel', 'psychic'], stats: { hp: 80, attack: 145, defense: 150, 'special-attack': 105, 'special-defense': 110, speed: 105 }, abilities: ['tough-claws'], base: 'metagross' },
   'mega-salamence': { types: ['dragon', 'flying'], stats: { hp: 95, attack: 145, defense: 130, 'special-attack': 120, 'special-defense': 90, speed: 120 }, abilities: ['intimidate'], base: 'salamence' },
   'indeedee': { types: ['normal', 'psychic'], stats: { hp: 60, attack: 65, defense: 65, 'special-attack': 85, 'special-defense': 105, speed: 95 }, abilities: ['own-tempo', 'psychic-surge'], base: 'indeedee-female' },
   'mega-floette': { types: ['fairy'], stats: { hp: 54, attack: 45, defense: 47, 'special-attack': 75, 'special-defense': 98, speed: 52 }, abilities: ['flower-gift'], base: 'floette' },
+  // M-D 新增 4 个超级进化（Legends: Z-A / Ver.1.3.0 官方种族值）
+  // 拉帝亚斯原型不在现有缓存，借用同族拉帝欧斯学习集（招式池一致，种族值/属性/特性为超级拉帝亚斯自身）
+  'mega-latias': { types: ['dragon', 'psychic'], stats: { hp: 80, attack: 100, defense: 120, 'special-attack': 140, 'special-defense': 150, speed: 110 }, abilities: ['levitate'], base: 'latios' },
+  'mega-latios': { types: ['dragon', 'psychic'], stats: { hp: 80, attack: 130, defense: 100, 'special-attack': 160, 'special-defense': 120, speed: 110 }, abilities: ['levitate'], base: 'latios' },
+  'mega-heatran': { types: ['fire', 'steel'], stats: { hp: 91, attack: 120, defense: 106, 'special-attack': 175, 'special-defense': 141, speed: 67 }, abilities: ['flash-fire', 'flame-body'], base: 'heatran' },
+  'mega-tatsugiri': { types: ['dragon', 'water'], stats: { hp: 68, attack: 65, defense: 90, 'special-attack': 135, 'special-defense': 125, speed: 92 }, abilities: ['commander', 'storm-drain'], base: 'tatsugiri-curly' },
+  // 超级雷丘 Y（Z-A Mega Dimension DLC；Pikalytics M-D 顶级队伍出现）
+  'mega-raichu-y': { types: ['electric'], stats: { hp: 60, attack: 100, defense: 55, 'special-attack': 160, 'special-defense': 80, speed: 130 }, abilities: ['no-guard'], base: 'raichu' },
 };
+// 按规范名查 PokeAPI 缓存（pokeapi.json 以数字物种 id 为键）或已合并的 slug 条目
+const combinedByName = Object.fromEntries(Object.values(combined).map(p => [slug(p.name), p]));
 for (const [id, e] of Object.entries(MD_EXTRA_ENTITIES)) {
-  if (combined[id]) continue;
-  combined[id] = { name: id, types: e.types, stats: e.stats, abilities: e.abilities, moves: combined[e.base]?.moves || [] };
+  if (combined[id] || combinedByName[id]) continue;
+  const baseEntry = combinedByName[slug(e.base)] || combined[slug(e.base)];
+  combined[id] = { name: id, types: e.types, stats: e.stats, abilities: e.abilities, moves: baseEntry?.moves || [] };
 }
 
 // 按规范英文名去重（PokeAPI 缓存可能含同物种不同 id 的重复条目）

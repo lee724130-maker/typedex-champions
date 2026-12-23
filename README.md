@@ -11,6 +11,7 @@ cd D:\TypeDex
 npm install
 npm run dev        # http://127.0.0.1:5174/
 npm run build      # 构建到 dist/
+npm run verify     # 14 项自动化自检（公式/规则/平衡更新/引用完整性）
 ```
 
 访问 `http://127.0.0.1:5174/`，或用 URL 直达：`#meta` / `#calc` / `#team` / `#dex` / `#hud`。
@@ -20,7 +21,7 @@ npm run build      # 构建到 dist/
 1. **环境情报** —— Pikalytics Reg M-D 真实快照（使用率/胜率/带入率、Tier、Showdown vs 游戏内双口径、周趋势、最佳首发、顶级队伍）+ **官方 M-D 规则与 Ver.1.3.0 平衡更新日志**。
 2. **对战计算** —— 单一 `DamageEngine`：Champions 官方精确 SP 能力值 + 16 档随机伤害 + OHKO 概率 + 命中/畏缩率；单招 / 6v6 全对位矩阵 / 速度线 / 打击面。
 3. **队伍工坊** —— 66 SP 分配器（Σ≤66、单项≤32）、M-D 合法性校验（**禁止重复持有物 / 每场一次 Mega / 牵绊变身甲贺忍蛙**）、Showdown/PokePaste 精确 EV→SP 互通、**队伍盲点分析**（对照 M-D Top10 主流）。
-4. **图鉴资料** —— 503 只中文宝可梦（其中 280 只 Champions 可用）、属性相克、种族值、特性、494 个 Champions 可用招式（含 12 月新增学习招式）。
+4. **图鉴资料** —— 508 只中文宝可梦（其中 285 只 Champions 可用，含 5 个已核实 Mega 实体）、属性相克、种族值、特性、494 个 Champions 可用招式（含 12 月新增学习招式）。
 5. **实战 HUD** —— 可拖拽半透明速查浮窗（弱点 / 速度线 / 信息）。
 
 ## 官方规则基准（Reg M-D · Ver. 1.3.0）
@@ -38,8 +39,9 @@ npm run build      # 构建到 dist/
 
 | 数据 | 来源 | 授权 |
 |---|---|---|
-| 503 物种中文名/种族值/属性/特性/可学招式 | PokeAPI | CC BY-SA 4.0 |
+| 508 物种中文名/种族值/属性/特性/可学招式 | PokeAPI | CC BY-SA 4.0 |
 | 258 只首发名单 + 494 Champions 招式 + 583 道具 + M-D 新增 | pokemon-champions-data v1.1.0 | CC BY 4.0 |
+| 5 个新 Mega 种族值（超级雷丘Y/超级拉帝亚斯/拉帝欧斯/席多蓝恩/米立龙） | Pokémon Database · 52poke 交叉印证 | 公开资料 |
 | Reg M-D 使用率/胜率/首发/队伍（2026-12-18，59,781 场） | Pikalytics | 公开页面 |
 | 赛制规则 / 平衡更新 / 精确 SP 公式 / 机制状态 | The Pokémon Company 官方公告 · Bulbapedia | 公开资料 |
 
@@ -57,7 +59,8 @@ npm run build      # 构建到 dist/
 
 ## 边界与声明
 
-- 能力值公式、招式命中/畏缩、新增学习招式、赛制规则均已对齐 Champions 官方 Ver.1.3.0；个别 Z-A 新 Mega（如超级雷丘 Y）种族值在来源冲突时未臆断补录。
+- 能力值公式、招式命中/畏缩、新增学习招式、赛制规则均已对齐 Champions 官方 Ver.1.3.0；5 个 Z-A 新 Mega 种族值已按 Pokémon Database（与 52poke 交叉印证）补录。
 - 环境榜单为 Pikalytics 2026-12-18 离线快照，非实时抓取。
+- 运行 `npm run verify` 可自检公式、规则、平衡更新与界面引用完整性（14 项）。
 - Web 应用不读取游戏内存、不拦截进程、不发送封包；Android 截图 OCR + 悬浮窗属于用户自授权的本地辅助能力，不在本应用内自动执行。
 - 与 Nintendo / Game Freak / The Pokémon Company 无关。
