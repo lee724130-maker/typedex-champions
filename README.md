@@ -12,7 +12,10 @@ npm install
 npm run dev        # http://127.0.0.1:5174/
 npm run build      # 构建到 dist/
 npm run verify     # 17 项自动化自检（公式/规则/平衡更新/榜单自洽/对位引擎/快照对比/引用完整性）
+npm run preview    # 生产构建预览（PWA / Service Worker 仅在生产构建生效）
 ```
+
+> **离线可用**：生产构建会自动生成 Service Worker 并预缓存全部数据内核与分包，首次在线打开后即可断网使用（`npm run build && npm run preview` 可验证）。
 
 访问 `http://127.0.0.1:5174/`，或用 URL 直达：`#meta` / `#calc` / `#team` / `#dex` / `#hud`。
 

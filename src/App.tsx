@@ -1,13 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Monitor, Database, Github } from 'lucide-react';
+import { Monitor, Database } from 'lucide-react';
 import { TabBar, TabKey } from './components/TabBar';
-import { MetaPanel } from './components/MetaPanel';
-import { CalcPanel } from './components/CalcPanel';
-import { TeamPanel } from './components/TeamPanel';
-import { DexPanel } from './components/DexPanel';
-import { HudOverlay, HudData } from './components/HudOverlay';
+import type { HudData } from './components/HudOverlay';
 import { DATA } from './data';
+
+// 按模块懒加载：首屏只加载公共壳与当前面板，降低首屏 JS 体积
+const MetaPanel = lazy(() => import('./components/MetaPanel').then(m => ({ default: m.MetaPanel })));
+const CalcPanel = lazy(() => import('./components/CalcPanel').then(m => ({ default: m.CalcPanel })));
+const TeamPanel = lazy(() => import('./components/TeamPanel').then(m => ({ default: m.TeamPanel })));
+const DexPanel = lazy(() => import('./components/DexPanel').then(m => ({ default: m.DexPanel })));
+const HudOverlay = lazy(() => import('./components/HudOverlay').then(m => ({ default: m.HudOverlay })));
+
+const PanelFallback = () => (
+  <div className="card card-pad" style={{ textAlign: 'center', padding: '36px 15px' }}>
+    <div className="gooey" style={{ justifyContent: 'center' }}><span /><span /><span /></div>
+    <div className="muted" style={{ marginTop: 10 }}>加载模块…</div>
+  </div>
+);
 
 const VALID: TabKey[] = ['meta', 'calc', 'team', 'dex', 'hud'];
 
@@ -18,6 +28,12 @@ export default function App() {
   });
   const [focus, setFocus] = useState<string | undefined>();
   const [hud, setHud] = useState<HudData | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener('online', on); window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
   useEffect(() => {
     const onHash = () => {
       const h = window.location.hash.replace('#', '') as TabKey;
@@ -42,7 +58,9 @@ export default function App() {
             </div>
           </div>
           <div className="row" style={{ gap: 5 }}>
-            <span className="caption"><Database size={10} /> {DATA.pokemon.length} 物种 / {DATA.moves.length} 招式</span>
+            <span className="caption" title={online ? '本地引擎 · 支持离线速查' : '当前离线 · 数据已内置，可正常使用'}>
+              <Database size={10} /> {DATA.pokemon.length} 物种 / {DATA.moves.length} 招式 · {online ? '离线可用' : '离线中'}
+            </span>
             <button className="btn sm ink" onClick={() => setHud({ name: '烈箭鹰', mode: 'info' })}><Monitor size={13} /> 实战 HUD</button>
           </div>
         </motion.header>
@@ -50,15 +68,17 @@ export default function App() {
         <TabBar active={tab} onChange={switchTab} />
 
         <main style={{ marginTop: 18 }}>
-          <AnimatePresence mode="wait">
-            <motion.div key={tab} initial={false} animate={{ opacity: 1, y: 0 }}>
-              {tab === 'meta' && <MetaPanel onSelectPokemon={goDex} />}
-              {tab === 'calc' && <CalcPanel focusName={focus} />}
-              {tab === 'team' && <TeamPanel />}
-              {tab === 'dex' && <DexPanel focusName={focus} onCalc={goCalc} />}
-              {tab === 'hud' && <HudPanel onOpen={setHud} />}
-            </motion.div>
-          </AnimatePresence>
+          <Suspense fallback={<PanelFallback />}>
+            <AnimatePresence mode="wait">
+              <motion.div key={tab} initial={false} animate={{ opacity: 1, y: 0 }}>
+                {tab === 'meta' && <MetaPanel onSelectPokemon={goDex} />}
+                {tab === 'calc' && <CalcPanel focusName={focus} />}
+                {tab === 'team' && <TeamPanel />}
+                {tab === 'dex' && <DexPanel focusName={focus} onCalc={goCalc} />}
+                {tab === 'hud' && <HudPanel onOpen={setHud} />}
+              </motion.div>
+            </AnimatePresence>
+          </Suspense>
         </main>
 
         <footer style={{ marginTop: 30, textAlign: 'center', fontSize: 10, fontWeight: 700, color: 'var(--ink-2)', lineHeight: 1.8 }}>
@@ -67,7 +87,9 @@ export default function App() {
         </footer>
       </div>
 
-      <AnimatePresence>{hud && <HudOverlay data={hud} onClose={() => setHud(null)} />}</AnimatePresence>
+      <Suspense fallback={null}>
+        <AnimatePresence>{hud && <HudOverlay data={hud} onClose={() => setHud(null)} />}</AnimatePresence>
+      </Suspense>
     </>
   );
 }
