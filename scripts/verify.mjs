@@ -31,7 +31,7 @@ function check(label, fn) {
 try {
   esbuild.buildSync({
     entryPoints: [
-      'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts',
+      'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -44,6 +44,7 @@ try {
   const data = load('data/index.js');
   const meta = load('data/meta.js');
   const reg = load('data/regulation-md.js');
+  const matchup = load('engine/matchup.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -61,6 +62,16 @@ try {
     assert.equal(data.DATA.meta.gimmicks.tera, false);
     assert.equal(reg.GIMMICKS.mega.available, true);
     assert.equal(reg.GIMMICKS.tera.available, false);
+  });
+
+  check('环境榜单 usage 严格递减且口径完整', () => {
+    assert.equal(meta.META_SNAPSHOT.updated, '2026-12-18');
+    assert.equal(meta.META_SNAPSHOT.games, 59781);
+    assert.equal(meta.META_TOP20.length, 20);
+    for (let i = 1; i < meta.META_TOP20.length; i++) {
+      assert.ok(meta.META_TOP20[i - 1].usage > meta.META_TOP20[i].usage,
+        `usage 非递减: #${i} ${meta.META_TOP20[i - 1].name}(${meta.META_TOP20[i - 1].usage}) <= #${i + 1} ${meta.META_TOP20[i].name}(${meta.META_TOP20[i].usage})`);
+    }
   });
 
   console.log('\n[2/5] 官方精确 66 SP 能力值公式');
@@ -145,6 +156,26 @@ try {
       { name: '甲贺忍蛙', nature: '胆小', item: '无道具', ability: '湿润之躯', sp: { hp: 0, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 }, moves: ['水炮'] },
     ]).filter(x => x.level === 'error');
     assert.ok(errs.some(e => /牵绊变身/.test(e.message)), '未拦下非牵绊变身甲贺忍蛙');
+  });
+
+  check('阶段 B：对位预测矩阵 / 最优首发 / 推荐换人', () => {
+    const presets = matchup.enemyPresets();
+    assert.ok(presets.length >= 5, `假想敌预设数=${presets.length}`);
+    const ally = [
+      team.parsePokePaste('Rillaboom @ Life Orb\nAbility: Grassy Surge\nEVs: 252 Atk / 4 Spe\nAdamant Nature\n- Wood Hammer\n- Grassy Glide')[0],
+      ...['席多蓝恩', '烈箭鹰', '赛富豪', '风妖精', '炽焰咆哮虎'].map(matchup.autoSlot),
+    ];
+    const enemy = presets[0].team;
+    const report = matchup.analyzeTeamMatchup(ally, enemy);
+    assert.equal(report.matrix.length, 6);
+    assert.equal(report.matrix[0].length, enemy.length);
+    assert.ok(report.bestLead && report.bestLead.index >= 0);
+    assert.ok(report.danger.length > 0);
+    const sw = report.switchIn(0);
+    assert.ok(sw && sw.index >= 0 && sw.eval);
+    for (const row of report.matrix) for (const cell of row) {
+      if (cell) assert.ok(['优势', '均势', '劣势'].includes(cell.verdict));
+    }
   });
 
   console.log('\n[5/5] 界面引用完整性');

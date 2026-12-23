@@ -5,6 +5,8 @@ import { POKEMON_BY_NAME, CHAMPIONS_ROSTER, getPokemon } from '../data';
 import { META_TOP20 } from '../data/meta';
 import { teamThreats } from '../engine/analysis';
 import { effectiveness } from '../engine/types';
+import { enemyPresets, analyzeTeamMatchup } from '../engine/matchup';
+import { DEFAULT_FIELD } from '../engine/damage';
 import { TeamSlot, checkLegality, parsePokePaste, toPokePaste } from '../engine/team';
 import { SP_PRESETS, SP_MAX, SP_TOTAL, STAT_KEYS, STAT_LABEL, spTotal } from '../engine/sp';
 import { PokeAvatar, RippleButton, TypeBadge, TiltCard } from './ui';
@@ -28,6 +30,8 @@ export function TeamPanel() {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [paste, setPaste] = useState('');
   const [toast, setToast] = useState('');
+  const [enemyId, setEnemyId] = useState('meta-top6');
+  const [focusEnemy, setFocusEnemy] = useState(0);
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(team)); }, [team]);
 
   const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 2200); };
@@ -44,6 +48,12 @@ export function TeamPanel() {
     const hit = allies.filter(a => Math.max(...p.types.map(t => effectiveness(t, a.types))) >= 2).length;
     return { name: r.name, usage: r.usage, hit, types: p.types };
   }).filter(Boolean).sort((a, b) => b!.hit - a!.hit || b!.usage - a!.usage) as { name: string; usage: number; hit: number; types: string[] }[];
+  const presets = enemyPresets();
+  const enemyPreset = presets.find(x => x.id === enemyId) || presets[0];
+  const report = analyzeTeamMatchup(team, enemyPreset.team, DEFAULT_FIELD);
+  const focusSwitch = report.switchIn(Math.min(focusEnemy, enemyPreset.team.length - 1));
+  const verdictColor = (v: string) => v === '优势' ? '#e8faf5' : v === '劣势' ? '#fde2e8' : '#fffdf6';
+  const verdictFg = (v: string) => v === '优势' ? 'var(--mint-deep)' : v === '劣势' ? 'var(--danger)' : 'var(--ink)';
   const update = (patch: Partial<TeamSlot>) => setTeam(t => t.map((s, i) => i === sel ? { ...s, ...patch } : s));
 
   const doImport = () => {
@@ -117,6 +127,87 @@ export function TeamPanel() {
                 border: '1.5px solid var(--ink-2)', borderRadius: 6, fontSize: 10, background: m.hit >= 4 ? '#fde2e8' : '#fff' }}>
                 <span style={{ fontWeight: 800 }}>{m.name} <span className="muted">({m.usage}%)</span></span>
                 <b className="tabular" style={{ color: m.hit >= 4 ? 'var(--danger)' : 'var(--ink)' }}>打穿 {m.hit}/6</b>
+              </div>)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 对位推演：最优首发 / 6v6 胜负矩阵 / 推荐换人 */}
+      <div className="card card-pad">
+        <div className="card-head">
+          <div className="card-title">对位推演 · 最优首发与推荐换人</div>
+          <div className="row" style={{ gap: 6 }}>
+            <select value={enemyId} onChange={e => { setEnemyId(e.target.value); setFocusEnemy(0); }}
+              style={{ border: '2px solid var(--ink)', borderRadius: 7, fontSize: 10, fontWeight: 800, padding: '4px 6px', maxWidth: 230 }}>
+              {presets.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="row muted" style={{ gap: 6, marginBottom: 10 }}>
+          复用单一 DamageEngine（16 档 roll）· 威胁值 = 最优一击最大伤害% + OHKO×0.4 · 速度先手 ±6 · ≥15 优势 / ≤−15 劣势
+        </div>
+
+        <div className="grid-2" style={{ gap: 14, gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, .85fr)' }}>
+          {/* 6×6 矩阵 */}
+          <div>
+            <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--mint-deep)', marginBottom: 6 }}>
+              我方（行）× 假想敌（列）· 点击列头切换推荐换人目标
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 3, fontSize: 10 }}>
+                <thead><tr>
+                  <th style={{ textAlign: 'left' }}>我方 \ 敌方</th>
+                  {enemyPreset.team.map((e, j) => <th key={j}
+                    onClick={() => setFocusEnemy(j)} style={{ cursor: 'pointer', textDecoration: focusEnemy === j ? 'underline' : 'none',
+                      color: focusEnemy === j ? 'var(--mint-deep)' : 'var(--ink)', whiteSpace: 'nowrap' }}>
+                    {e.name}
+                  </th>)}
+                </tr></thead>
+                <tbody>
+                  {team.map((a, i) => <tr key={i}>
+                    <td style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{a.name}</td>
+                    {enemyPreset.team.map((_, j) => {
+                      const c = report.matrix[i]?.[j];
+                      return <td key={j} title={c ? `${c.allyBest?.move.name || '—'} ${c.allyBest?.minPct}-${c.allyBest?.maxPct}% / 被 ${c.enemyBest?.move.name || '—'} ${c.enemyBest?.minPct}-${c.enemyBest?.maxPct}%` : ''}
+                        style={{ textAlign: 'center', padding: '4px 2px', borderRadius: 6,
+                          background: c ? verdictColor(c.verdict) : '#fff', border: '1.5px solid var(--ink-2)',
+                          fontWeight: 900, color: c ? verdictFg(c.verdict) : 'var(--ink)' }}>
+                        {c ? c.verdict : '—'}
+                      </td>;
+                    })}
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 建议区 */}
+          <div className="stack" style={{ gap: 8 }}>
+            {report.bestLead && <div style={{ background: '#e8faf5', border: '2px solid var(--ink)', borderRadius: 9, padding: '8px 10px' }}>
+              <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--mint-deep)' }}>最优首发建议</div>
+              <div style={{ fontSize: 14, fontWeight: 900, marginTop: 2 }}>
+                {report.bestLead.name} <span className="muted" style={{ fontSize: 11 }}>均分 {report.bestLead.score > 0 ? '+' : ''}{report.bestLead.score}</span>
+              </div>
+              <div className="muted" style={{ fontSize: 10 }}>
+                对假想敌 {report.leadScores[0]?.wins} 优势 / {report.leadScores[0]?.losses} 劣势
+              </div>
+            </div>}
+            {focusSwitch && <div style={{ background: '#fffdf6', border: '2px solid var(--ink)', borderRadius: 9, padding: '8px 10px' }}>
+              <div style={{ fontSize: 10, fontWeight: 900 }}>针对 <b>{enemyPreset.team[focusEnemy]?.name}</b> 的推荐换人</div>
+              <div style={{ fontSize: 14, fontWeight: 900, marginTop: 2 }}>
+                {focusSwitch.name} <span className="muted" style={{ fontSize: 11 }}>对位分 {focusSwitch.score > 0 ? '+' : ''}{focusSwitch.score}</span>
+              </div>
+              <div className="muted" style={{ fontSize: 10 }}>
+                {focusSwitch.eval.allyBest?.move.name} {focusSwitch.eval.allyBest?.minPct}-{focusSwitch.eval.allyBest?.maxPct}% ·
+                受 {focusSwitch.eval.enemyBest?.move.name} {focusSwitch.eval.enemyBest?.minPct}-{focusSwitch.eval.enemyBest?.maxPct}%
+              </div>
+            </div>}
+            <div style={{ border: '1.5px solid var(--ink-2)', borderRadius: 9, padding: '7px 10px' }}>
+              <div style={{ fontSize: 10, fontWeight: 900, color: 'var(--danger)', marginBottom: 4 }}>我方最危险对位</div>
+              {report.danger.slice(0, 4).map((d, i) => <div key={i} className="row" style={{ justifyContent: 'space-between', fontSize: 10, padding: '2px 0' }}>
+                <span>{d.ally} <span className="muted">vs</span> {d.enemy}</span>
+                <b className="tabular" style={{ color: 'var(--danger)' }}>{d.score}</b>
               </div>)}
             </div>
           </div>
