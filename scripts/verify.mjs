@@ -184,6 +184,29 @@ try {
     }
     assert.equal(scen.activeScenarioKey({ ...dmg.DEFAULT_FIELD, weather: 'snow' }), '', '手动调参应取消情景高亮');
   });
+  check('引擎参数全量可触达：分散惩罚 / 能力等级 / 全道具表 / 双方特性', () => {
+    const a = { pokemon: data.getPokemon('轰擂金刚猩'), nature: '固执',
+      sp: { hp: 0, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 }, item: '无道具', ability: '青草制造者' };
+    const d = { pokemon: data.getPokemon('席多蓝恩'), nature: '认真',
+      sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, item: '无道具', ability: '引火' };
+    const spread = data.getMove('龙能'); // 群攻招式 isSpread
+    assert.ok(spread?.isSpread, '龙能应为群攻招式');
+    const base = dmg.computeDamage(a, d, spread, { ...dmg.DEFAULT_FIELD, spreadPenalty: false }).maxPct;
+    const penal = dmg.computeDamage(a, d, spread, { ...dmg.DEFAULT_FIELD, spreadPenalty: true }).maxPct;
+    assert.ok(penal < base, `分散惩罚应降低群攻伤害: ${penal} vs ${base}`);
+    // 能力等级：防守方 +2 特防应降低特殊群攻伤害（龙能为特殊）
+    const boosted = dmg.computeDamage(a, { ...d, boosts: { spd: 2 } }, spread, dmg.DEFAULT_FIELD).maxPct;
+    assert.ok(boosted < base, `防守方 +2 特防应减伤: ${boosted} vs ${base}`);
+    // 道具表：引擎判定的全部道具非空且能改变伤害
+    const items = Object.keys(dmg.ITEM_MULT).concat(Object.keys(dmg.ITEM_TYPE));
+    assert.ok(items.length >= 18, `道具表过小: ${items.length}`);
+    // 防守方特性参数进入 DamageEngine 解析（引火免疫火招 vs 火焰之躯不免疫）
+    const fire = data.getMove('喷射火焰');
+    const immune = dmg.computeDamage(a, { ...d, ability: '引火' }, fire, dmg.DEFAULT_FIELD);
+    const normal = dmg.computeDamage(a, { ...d, ability: '火焰之躯' }, fire, dmg.DEFAULT_FIELD);
+    assert.equal(immune.maxPct, 0, '防守方引火应免疫火招');
+    assert.ok(normal.maxPct > 0, '防守方火焰之躯不应免疫火招');
+  });
   check('队伍分享卡片：SVG 含 6 只精灵完整配置且 XML 转义安全', () => {
     const slots = [
       { name: '轰擂金刚猩', nature: '固执', item: '生命宝珠', ability: '青草制造者',

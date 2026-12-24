@@ -38,7 +38,7 @@ export const ITEM_MULT: Record<string, (move: Move) => number> = {
   '专爱眼镜': m => m.category === '特殊' ? 1.2 : 1,
   '专爱头巾': m => m.category === '物理' ? 1.2 : 1,
 };
-const ITEM_TYPE: Record<string, string> = {
+export const ITEM_TYPE: Record<string, string> = {
   '木炭': '火', '神秘水滴': '水', '磁铁': '电', '奇迹种子': '草', '不融冰': '冰',
   '黑带': '格斗', '毒针': '毒', '柔软沙子': '地面', '锐利之羽': '飞行',
   '弯曲的勺子': '超能', '银粉': '虫', '坚硬岩石': '岩石', '诅咒符': '幽灵',

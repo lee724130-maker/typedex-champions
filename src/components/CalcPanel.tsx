@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeftRight, Shield, SlidersHorizontal, Zap, Gauge, Crosshair, History, Save, Trash2, Play } from 'lucide-react';
 import { POKEMON_BY_NAME, getMove, CHAMPIONS_ROSTER, Pokemon } from '../data';
-import { Combatant, Field, DEFAULT_FIELD, computeDamage, computeMoves, matchupMatrix, DamageResult } from '../engine/damage';
+import { Combatant, Field, DEFAULT_FIELD, computeDamage, computeMoves, matchupMatrix, DamageResult, ITEM_MULT, ITEM_TYPE } from '../engine/damage';
 import { calcStat, SP_PRESETS, NATURES, STAT_KEYS, STAT_LABEL, spTotal } from '../engine/sp';
 import { speedTiers } from '../engine/analysis';
 import { META_TOP20 } from '../data/meta';
@@ -15,6 +15,11 @@ function mk(p: Pokemon, nature = '内敛', spKey = '极速特攻'): Combatant {
 }
 const DEFAULT_A = mk(POKEMON_BY_NAME['永恒花蓓蓓'] || POKEMON_BY_NAME['轰擂金刚猩'], '内敛', '极速特攻');
 const DEFAULT_D = mk(POKEMON_BY_NAME['超级艾路雷朵'], '认真', '耐久特攻');
+/** 道具下拉直接取引擎判定用表，界面与引擎单一真源 */
+const ITEM_OPTIONS = ['无道具', ...Object.keys(ITEM_MULT), ...Object.keys(ITEM_TYPE)];
+/** 能力等级字段（仅影响伤害的 4 项） */
+const BOOST_KEYS = ['atk', 'def', 'spa', 'spd'] as const;
+const BOOST_LABEL: Record<(typeof BOOST_KEYS)[number], string> = { atk: '攻击', def: '防御', spa: '特攻', spd: '特防' };
 
 export function CalcPanel({ focusName }: { focusName?: string }) {
   const [attacker, setAttacker] = useState<Combatant>(() => focusName && POKEMON_BY_NAME[focusName] ? mk(POKEMON_BY_NAME[focusName]) : DEFAULT_A);
@@ -173,28 +178,53 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
                     <div className="field"><label>地形</label><select value={field.terrain} onChange={e => setF({ terrain: e.target.value as Field['terrain'] })}>
                       <option value="none">无</option><option value="electric">电气场地</option><option value="grassy">青草场地</option><option value="psychic">超能场地</option><option value="misty">薄雾场地</option>
                     </select></div>
-                    <div className="field"><label>攻击方道具</label><select value={attacker.item} onChange={e => setAttacker({ ...attacker, item: e.target.value })}>
-                      {['无道具', '生命宝珠', '专爱眼镜', '专爱头巾', '木炭', '神秘水滴', '磁铁', '妖精板'].map(x => <option key={x}>{x}</option>)}
-                    </select></div>
-                    <div className="field"><label>攻击方性格</label><select value={attacker.nature} onChange={e => setAttacker({ ...attacker, nature: e.target.value })}>
-                      {Object.keys(NATURES).map(n => <option key={n}>{n}</option>)}
-                    </select></div>
-                    <div className="field"><label>攻击方 SP 模板</label><select value="" onChange={e => { if (e.target.value) setAttacker({ ...attacker, sp: { ...SP_PRESETS[e.target.value] } }); }}>
-                      <option value="">选择模板 ▾</option>{Object.keys(SP_PRESETS).map(k => <option key={k}>{k}</option>)}
-                    </select></div>
-                    <div className="field"><label>防守方 SP 模板</label><select value="" onChange={e => { if (e.target.value) setDefender({ ...defender, sp: { ...SP_PRESETS[e.target.value] } }); }}>
-                      <option value="">选择模板 ▾</option>{Object.keys(SP_PRESETS).map(k => <option key={k}>{k}</option>)}
+                    <div className="field"><label>分散招式惩罚</label><select value={field.spreadPenalty ? 'on' : 'off'} onChange={e => setF({ spreadPenalty: e.target.value === 'on' })}>
+                      <option value="off">关闭</option><option value="on">双打群攻 ×0.75</option>
                     </select></div>
                   </div>
                   <div className="divider" />
-                  <div className="grid-3" style={{ gap: 6 }}>
-                    {STAT_KEYS.map(k => <div key={k} className="field">
-                      <label>攻 SP·{STAT_LABEL[k]} ({(attacker as any).sp?.[k]})</label>
-                      <input type="number" min={0} max={32} value={attacker.sp[k]}
-                        onChange={e => setAttacker({ ...attacker, sp: { ...attacker.sp, [k]: Math.min(32, +e.target.value) } })} />
+                  {([['攻击方', attacker, setAttacker], ['防守方', defender, setDefender]] as const).map(([label, c, setC]) =>
+                    <div key={label} style={{ marginBottom: 10 }}>
+                      <div style={{ fontSize: 10, fontWeight: 900, color: label === '攻击方' ? '#c2410c' : 'var(--mint-deep)', marginBottom: 5 }}>{label}配置</div>
+                      <div className="grid-3" style={{ gap: 8 }}>
+                        <div className="field"><label>道具</label><select value={c.item} onChange={e => setC({ ...c, item: e.target.value })}>
+                          {Array.from(new Set([c.item, ...ITEM_OPTIONS])).map(x => <option key={x}>{x}</option>)}
+                        </select></div>
+                        <div className="field"><label>性格</label><select value={c.nature} onChange={e => setC({ ...c, nature: e.target.value })}>
+                          {Array.from(new Set([c.nature, ...Object.keys(NATURES)])).map(n => <option key={n}>{n}</option>)}
+                        </select></div>
+                        <div className="field"><label>特性</label><select value={c.ability} onChange={e => setC({ ...c, ability: e.target.value })}>
+                          {Array.from(new Set([c.ability, ...(c.pokemon.abilities || [])])).map(a => <option key={a}>{a}</option>)}
+                        </select></div>
+                      </div>
+                      <div className="grid-3" style={{ gap: 8, marginTop: 6 }}>
+                        <div className="field"><label>SP 模板</label><select value="" onChange={e => { if (e.target.value) setC({ ...c, sp: { ...SP_PRESETS[e.target.value] } }); }}>
+                          <option value="">选择模板 ▾</option>{Object.keys(SP_PRESETS).map(k => <option key={k}>{k}</option>)}
+                        </select></div>
+                        <div className="field"><label>SP 已用</label><div className="tabular" style={{ fontWeight: 900, fontSize: 13, paddingTop: 4 }}>{spTotal(c.sp)} / 66</div></div>
+                        <div className="field"><label>能力等级</label><div className="row" style={{ gap: 3, flexWrap: 'wrap', paddingTop: 2 }}>
+                          {BOOST_KEYS.map(k => <span key={k} className="caption" title={`${BOOST_LABEL[k]} ${c.boosts?.[k] || 0}`}>
+                            {BOOST_LABEL[k]}{c.boosts?.[k] ? (c.boosts[k]! > 0 ? `+${c.boosts[k]}` : c.boosts[k]) : ''}
+                          </span>)}
+                        </div></div>
+                      </div>
+                      <div className="grid-4" style={{ gap: 5, marginTop: 6 }}>
+                        {BOOST_KEYS.map(k => <div key={k} className="field">
+                          <label>{BOOST_LABEL[k]} {c.boosts?.[k] || 0}</label>
+                          <div className="row" style={{ gap: 2 }}>
+                            <RippleButton xs onClick={() => setC({ ...c, boosts: { ...c.boosts, [k]: Math.max(-6, (c.boosts?.[k] || 0) - 1) } })}>−</RippleButton>
+                            <RippleButton xs onClick={() => setC({ ...c, boosts: { ...c.boosts, [k]: Math.min(6, (c.boosts?.[k] || 0) + 1) } })}>+</RippleButton>
+                          </div>
+                        </div>)}
+                      </div>
+                      {label === '攻击方' && <div className="grid-3" style={{ gap: 6, marginTop: 6 }}>
+                        {STAT_KEYS.map(k => <div key={k} className="field">
+                          <label>SP·{STAT_LABEL[k]}</label>
+                          <input type="number" min={0} max={32} value={c.sp[k]}
+                            onChange={e => setC({ ...c, sp: { ...c.sp, [k]: Math.min(32, +e.target.value) } })} />
+                        </div>)}
+                      </div>}
                     </div>)}
-                  </div>
-                  <div className="muted" style={{ marginTop: 6 }}>攻击方 SP 已用 {spTotal(attacker.sp)} / 66 · 上限 32/项</div>
                 </motion.div>
               )}
             </div>
@@ -282,6 +312,15 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
                   <span className={`switch-track ${field.doubles ? 'on' : ''}`}><span className="switch-thumb" /></span>
                   双打模式
                 </button>
+                <button className="switch" onClick={() => setF({ spreadPenalty: !field.spreadPenalty })}>
+                  <span className={`switch-track ${field.spreadPenalty ? 'on' : ''}`}><span className="switch-thumb" /></span>
+                  分散招式惩罚（双打群攻 ×0.75）
+                </button>
+              </div>
+              <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 9 }}>
+                <span className="caption">天气：{{ none: '无', sun: '日照', rain: '降雨', snow: '下雪', sand: '沙暴' }[field.weather]}</span>
+                <span className="caption">地形：{{ none: '无', electric: '电气', grassy: '青草', psychic: '超能', misty: '薄雾' }[field.terrain]}</span>
+                <span className="caption">情景：{SCENARIOS.find(s => s.key === activeScenarioKey(field, attacker.boosts, defender.boosts))?.label || '自定义'}</span>
               </div>
             </div>
           </div>
