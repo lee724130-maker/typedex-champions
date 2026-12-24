@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Save, Download, Upload, ShieldCheck, AlertTriangle, ClipboardPaste, Plus, Copy, Trash2, Pencil, FolderOpen } from 'lucide-react';
+import { Save, Download, Upload, ShieldCheck, AlertTriangle, ClipboardPaste, Plus, Copy, Trash2, Pencil, FolderOpen, Image as ImageIcon, X } from 'lucide-react';
 import { POKEMON_BY_NAME, CHAMPIONS_ROSTER, getPokemon, NATURE_EN } from '../data';
 import { META_TOP20 } from '../data/meta';
 import { teamThreats } from '../engine/analysis';
@@ -13,6 +13,7 @@ import {
   addTeam, duplicateTeam, renameTeam, deleteTeam, selectTeam, updateTeamSlots,
 } from '../engine/teambook';
 import { SP_PRESETS, SP_MAX, SP_TOTAL, STAT_KEYS, STAT_LABEL, spTotal } from '../engine/sp';
+import { buildShareCardSvg, downloadShareCard } from '../engine/sharecard';
 import { PokeAvatar, RippleButton, TypeBadge, TiltCard } from './ui';
 
 function mk(name = '轰擂金刚猩'): TeamSlot {
@@ -38,6 +39,7 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
   const [draftName, setDraftName] = useState('');
   const [enemyId, setEnemyId] = useState('meta-top6');
   const [focusEnemy, setFocusEnemy] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => { saveTeamBook(localStorage, book); }, [book]);
 
   const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 2200); };
@@ -110,6 +112,7 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
         <div className="row" style={{ gap: 4 }}>
           <RippleButton sm onClick={() => setPasteOpen(s => !s)}><ClipboardPaste size={13} /> 导入/导出</RippleButton>
           <RippleButton sm onClick={doExport}><Download size={13} /> 复制队伍</RippleButton>
+          <RippleButton sm mint onClick={() => setShareOpen(true)}><ImageIcon size={13} /> 分享卡片</RippleButton>
         </div>
       </div>
 
@@ -402,6 +405,28 @@ export function TeamPanel({ incoming }: { incoming?: { team: TeamSlot[]; seq: nu
           </div>
         </motion.div>
       )}
+
+      {shareOpen && (() => {
+        const svg = buildShareCardSvg(entry.name, team);
+        const fname = `typedex_${(entry.name || 'team').replace(/[\\/:*?"<>|]/g, '_')}`;
+        return <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
+          <motion.div className="card card-pad modal-card" initial={{ opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }}
+            onClick={e => e.stopPropagation()} style={{ maxWidth: 480, maxHeight: '90vh', overflow: 'auto' }}>
+            <div className="card-head">
+              <div className="card-title"><ImageIcon size={15} /> 队伍分享卡片</div>
+              <button className="btn xs" onClick={() => setShareOpen(false)} aria-label="关闭分享卡片"><X size={14} /></button>
+            </div>
+            <div className="share-preview" dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="row" style={{ marginTop: 10, justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <span className="muted" style={{ fontSize: 10 }}>含 6 只精灵属性 / 道具 / 特性 / 性格 / 66 SP / 4 招 · 纯前端离线生成</span>
+              <div className="row" style={{ gap: 4 }}>
+                <RippleButton sm onClick={() => downloadShareCard(svg, fname, 'svg').then(() => flash('已下载 SVG 矢量卡'))}><Download size={12} /> SVG</RippleButton>
+                <RippleButton sm mint onClick={() => downloadShareCard(svg, fname, 'png').then(() => flash('已下载 PNG 图片')).catch(() => flash('PNG 生成失败，请改用 SVG'))}><Download size={12} /> 下载 PNG</RippleButton>
+              </div>
+            </div>
+          </motion.div>
+        </div>;
+      })()}
     </div>
   );
 }

@@ -32,7 +32,7 @@ try {
   esbuild.buildSync({
     entryPoints: [
       'src/engine/sp.ts', 'src/engine/team.ts', 'src/engine/damage.ts', 'src/engine/matchup.ts', 'src/engine/history.ts',
-      'src/engine/abilities.ts', 'src/engine/leaderboard.ts', 'src/engine/teambook.ts', 'src/engine/types.ts',
+      'src/engine/abilities.ts', 'src/engine/leaderboard.ts', 'src/engine/teambook.ts', 'src/engine/types.ts', 'src/engine/scenarios.ts', 'src/engine/sharecard.ts',
       'src/data/index.ts', 'src/data/meta.ts', 'src/data/regulation-md.ts',
     ],
     bundle: true, platform: 'node', format: 'cjs',
@@ -51,6 +51,8 @@ try {
   const lb = load('engine/leaderboard.js');
   const book = load('engine/teambook.js');
   const types = load('engine/types.js');
+  const scen = load('engine/scenarios.js');
+  const sharecard = load('engine/sharecard.js');
 
   console.log('\n[1/5] 数据内核规模与口径');
   check('宝可梦 / 招式 / 道具数量达标', () => {
@@ -149,6 +151,54 @@ try {
     assert.ok(d.minPct > 0 && d.maxPct >= d.minPct, `伤害区间异常 ${d.minPct}-${d.maxPct}`);
     assert.ok(d.ohkoChance >= 0 && d.ohkoChance <= 100);
     assert.ok(d.accuracy === null || (d.accuracy > 0 && d.accuracy <= 100));
+  });
+  check('常见对局情景预设：经 DamageEngine 真实改变伤害且高亮自洽', () => {
+    const byKey = Object.fromEntries(scen.SCENARIOS.map(s => [s.key, s]));
+    const fireAtk = { pokemon: data.getPokemon('席多蓝恩'), nature: '内敛',
+      sp: { hp: 0, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 }, item: '无道具', ability: '引火' };
+    const grassDef = { pokemon: data.getPokemon('轰擂金刚猩'), nature: '认真',
+      sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, item: '无道具', ability: '青草制造者' };
+    const fire = data.getMove('喷射火焰');
+    assert.ok(fire, '缺少喷射火焰');
+    const dmgOf = (key, a, d, mv) => {
+      const s = scen.applyScenario(byKey[key]);
+      return dmg.computeDamage({ ...a, boosts: s.attackerBoosts }, { ...d, boosts: s.defenderBoosts }, mv, s.field).maxPct;
+    };
+    const base = dmgOf('neutral', fireAtk, grassDef, fire);
+    assert.ok(dmgOf('sun', fireAtk, grassDef, fire) > base, '晴天应增强火招');
+    assert.ok(dmgOf('rain', fireAtk, grassDef, fire) < base, '雨天应削弱火招');
+    assert.ok(dmgOf('nasty', fireAtk, grassDef, fire) > base, '诡计 +2 应增强特攻');
+    assert.ok(dmgOf('walls', fireAtk, grassDef, fire) < base, '光墙应削弱特攻');
+    const wood = data.getMove('木槌');
+    const woodAtk = { pokemon: data.getPokemon('轰擂金刚猩'), nature: '固执',
+      sp: { hp: 0, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 }, item: '无道具', ability: '青草制造者' };
+    const steelDef = { pokemon: data.getPokemon('席多蓝恩'), nature: '认真',
+      sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, item: '无道具', ability: '引火' };
+    const wBase = dmgOf('neutral', woodAtk, steelDef, wood);
+    assert.ok(dmgOf('swords', woodAtk, steelDef, wood) > wBase, '剑舞 +2 应增强物攻');
+    assert.ok(dmgOf('walls', woodAtk, steelDef, wood) < wBase, '反射壁应削弱物攻');
+    assert.ok(dmgOf('crit', woodAtk, steelDef, wood) > wBase, '要害应增伤');
+    for (const key of Object.keys(byKey)) {
+      const s = scen.applyScenario(byKey[key]);
+      assert.equal(scen.activeScenarioKey(s.field, s.attackerBoosts, s.defenderBoosts), key, `情景 ${key} 高亮不自洽`);
+    }
+    assert.equal(scen.activeScenarioKey({ ...dmg.DEFAULT_FIELD, weather: 'snow' }), '', '手动调参应取消情景高亮');
+  });
+  check('队伍分享卡片：SVG 含 6 只精灵完整配置且 XML 转义安全', () => {
+    const slots = [
+      { name: '轰擂金刚猩', nature: '固执', item: '生命宝珠', ability: '青草制造者',
+        sp: { hp: 4, atk: 32, def: 0, spa: 0, spd: 2, spe: 28 }, moves: ['木槌', '青草滑梯', '蛮力', '守住'] },
+      { name: '炽焰咆哮虎', nature: '慎重', item: '突击背心', ability: '威吓',
+        sp: { hp: 32, atk: 4, def: 0, spa: 0, spd: 30, spe: 0 }, moves: ['拍落', '闪焰冲锋', '抛下狠话', '守住'] },
+    ];
+    const svg = sharecard.buildShareCardSvg('测试 & <队>', slots, '2026-12-24');
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), '应为合法 SVG');
+    assert.ok(svg.includes('测试 &amp; &lt;队&gt;'), '队名 XML 转义');
+    assert.ok(svg.includes('轰擂金刚猩') && svg.includes('炽焰咆哮虎'), '含精灵名');
+    assert.ok(svg.includes('生命宝珠') && svg.includes('突击背心'), '含道具');
+    assert.ok(svg.includes('青草制造者') && svg.includes('威吓'), '含特性');
+    assert.ok(svg.includes('木槌') && svg.includes('闪焰冲锋'), '含招式');
+    assert.ok(svg.includes('Σ 66/66'), '含 SP 合计');
   });
   check('PokePaste 导入（英文招式/道具/性格 → 中文 + EV→SP）', () => {
     const parsed = team.parsePokePaste(

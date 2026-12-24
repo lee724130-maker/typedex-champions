@@ -7,6 +7,7 @@ import { calcStat, SP_PRESETS, NATURES, STAT_KEYS, STAT_LABEL, spTotal } from '.
 import { speedTiers } from '../engine/analysis';
 import { META_TOP20 } from '../data/meta';
 import { CalcSnapshot, makeSnapshot, saveSnapshot, loadHistory, persistHistory, diffSnapshot } from '../engine/history';
+import { SCENARIOS, applyScenario, activeScenarioKey } from '../engine/scenarios';
 import { PokeAvatar, RippleButton, TypeBadge, TiltCard, Gooey } from './ui';
 
 function mk(p: Pokemon, nature = '内敛', spKey = '极速特攻'): Combatant {
@@ -140,6 +141,26 @@ export function CalcPanel({ focusName }: { focusName?: string }) {
                     </div>
                   </div>;
                 })}
+              </div>
+
+              {/* 常见对局情景一键填充（复用单一 DamageEngine，不引入新近似） */}
+              <div style={{ marginTop: 11 }}>
+                <div className="row" style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+                  <span className="muted" style={{ fontSize: 10, fontWeight: 800 }}>常见对局情景</span>
+                  {SCENARIOS.map(s => <RippleButton key={s.key} xs active={activeScenarioKey(field, attacker.boosts, defender.boosts) === s.key}
+                    onClick={() => {
+                      const a = applyScenario(s);
+                      setField(a.field);
+                      setAttacker(x => ({ ...x, boosts: a.attackerBoosts }));
+                      setDefender(x => ({ ...x, boosts: a.defenderBoosts }));
+                      flash(`${s.label}：${s.desc}`);
+                    }}>{s.label}</RippleButton>)}
+                  {toast && <span className="caption" style={{ background: '#e8faf5' }}>{toast}</span>}
+                </div>
+                <div className="muted" style={{ fontSize: 10 }}>
+                  {SCENARIOS.find(s => s.key === activeScenarioKey(field, attacker.boosts, defender.boosts))?.desc || '自定义参数 · 点上方情景可一键重置'}
+                  {(attacker.boosts || defender.boosts) && <> · 当前能力等级：攻 {JSON.stringify(attacker.boosts || {})} / 守 {JSON.stringify(defender.boosts || {})}</>}
+                </div>
               </div>
 
               {showParams && (
