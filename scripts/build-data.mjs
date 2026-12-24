@@ -153,13 +153,20 @@ const abilityEnByZh = {};
 Object.entries(abilZhMap).forEach(([k, zh]) => {
   if (showdownAbilityByNorm[k] && norm(zh) !== k) abilityEnByZh[zh] = showdownAbilityByNorm[k];
 });
-// Z-A / M-D 新增特性及未收录 slug → Showdown 标准英文名（保证全 202 个在役特性可无损导出）
-Object.assign(abilityEnByZh, {
-  指挥: 'Commander', 引水: 'Storm Drain',
+// Z-A / M-D 新增特性 → Showdown 标准英文名（PokeAPI 简中无词条，直接补录）
+Object.assign(abilityEnByZh, { 指挥: 'Commander', 引水: 'Storm Drain' });
+// 9 个 abilities_abilities.json 未收录、但 PokeAPI 简中词条存在的在役特性：
+// 中文名取 abilZh（官方简中，单一真源），同时补进 abilZhMap 与 abilityEnByZh，
+// 使界面展示与 Showdown 导出两端统一为官方简中 / 标准英文名。
+const ABILITY_EN_FALLBACK = {
   'grassy-surge': 'Grassy Surge', 'psychic-surge': 'Psychic Surge',
   'dragons-maw': "Dragon's Maw", 'emergency-exit': 'Emergency Exit',
   fluffy: 'Fluffy', 'good-as-gold': 'Good as Gold',
   'slow-start': 'Slow Start', transistor: 'Transistor', 'water-veil': 'Water Veil',
+};
+Object.entries(ABILITY_EN_FALLBACK).forEach(([slugKey, en]) => {
+  const k = norm(slugKey), zh = abilZh[k];
+  if (zh) { abilZhMap[k] = zh; abilityEnByZh[zh] = en; }
 });
 const itemOut = (Array.isArray(json('items_items.json')) ? json('items_items.json') : Object.values(json('items_items.json')))
   .map(i => {

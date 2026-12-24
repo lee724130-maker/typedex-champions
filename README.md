@@ -11,7 +11,7 @@ cd D:\TypeDex
 npm install
 npm run dev        # http://127.0.0.1:5173/
 npm run build      # 构建到 dist/
-npm run verify     # 31 项自动化自检（公式/规则/平衡更新/榜单自洽/对位引擎/快照对比/静态特性/热门配队/多套队伍/Showdown 无损/弱点五档/移动端/引用完整性）
+npm run verify     # 32 项自动化自检（公式/规则/平衡更新/榜单自洽/对位引擎/快照对比/静态特性/热门配队/多套队伍/Showdown 无损/弱点五档/移动端/引用完整性）
 npm run preview    # 生产构建预览（PWA / Service Worker 仅在生产构建生效）
 ```
 
@@ -72,6 +72,6 @@ npm run preview    # 生产构建预览（PWA / Service Worker 仅在生产构�
 
 - 能力值公式、招式命中/畏缩、新增学习招式、赛制规则均已对齐 Champions 官方 Ver.1.3.0；5 个 Z-A 新 Mega 种族值已按 Pokémon Database（与 52poke 交叉印证）补录。
 - 环境榜单为 Pikalytics 2026-12-18 离线快照，非实时抓取。
-- 运行 `npm run verify` 可自检公式、规则、平衡更新、榜单自洽、对位引擎、伤害快照对比、静态特性、热门配队、多套队伍与 Showdown 无损转换、弱点五档分列、移动端适配与界面引用完整性（31 项）。
+- 运行 `npm run verify` 可自检公式、规则、平衡更新、榜单自洽、对位引擎、伤害快照对比、静态特性、热门配队、多套队伍与 Showdown 无损转换、弱点五档分列、移动端适配与界面引用完整性（32 项）。
 - Web 应用不读取游戏内存、不拦截进程、不发送封包；Android 截图 OCR + 悬浮窗属于用户自授权的本地辅助能力，不在本应用内自动执行。
 - 与 Nintendo / Game Freak / The Pokémon Company 无关。

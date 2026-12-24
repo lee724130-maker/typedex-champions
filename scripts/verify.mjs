@@ -64,6 +64,22 @@ try {
     const rate = zh / data.POKEMON.length;
     assert.ok(rate >= 0.99, `中文覆盖率 ${(rate * 100).toFixed(1)}%`);
   });
+  check('全部在役特性官方简中 + 中英双向无损映射', () => {
+    const used = new Set();
+    data.POKEMON.filter(p => p.inChampions).forEach(p => p.abilities.forEach(a => used.add(a)));
+    const slugLeft = [...used].filter(a => !/[\u4e00-\u9fa5]/.test(a));
+    assert.equal(slugLeft.length, 0, `仍有英文 slug 特性: ${slugLeft.join(', ')}`);
+    for (const zh of used) {
+      assert.ok(data.ABILITY_EN[zh], `特性「${zh}」缺 Showdown 英文名映射`);
+      assert.equal(data.ABILITY_BY_EN[data.ABILITY_EN[zh].toLowerCase().replace(/[^a-z0-9]/g, '')], zh,
+        `特性「${zh}」↔「${data.ABILITY_EN[zh]}」双向映射不一致`);
+    }
+    // 9 个补录特性抽检
+    for (const [zh, en] of Object.entries({ 青草制造者: 'Grassy Surge', 精神制造者: 'Psychic Surge', 龙颚: "Dragon's Maw",
+      危险回避: 'Emergency Exit', 毛茸茸: 'Fluffy', 黄金之躯: 'Good as Gold', 慢启动: 'Slow Start', 电晶体: 'Transistor', 水幕: 'Water Veil' })) {
+      assert.equal(data.ABILITY_EN[zh], en);
+    }
+  });
   check('机制状态：Mega 已实装 / 太晶未实装', () => {
     assert.equal(data.DATA.meta.gimmicks.tera, false);
     assert.equal(reg.GIMMICKS.mega.available, true);
@@ -323,7 +339,7 @@ try {
 
   console.log('\n[4d/5] 阶段 C：多套队伍管理与 Showdown 双向无损');
   const sampleTeam = [
-    { name: '轰擂金刚猩', nature: '固执', item: '生命宝珠', ability: 'grassy-surge',
+    { name: '轰擂金刚猩', nature: '固执', item: '生命宝珠', ability: '青草制造者',
       sp: { hp: 4, atk: 32, def: 0, spa: 0, spd: 2, spe: 28 }, moves: ['木槌', '青草滑梯', '蛮力', '守住'] },
     { name: '超级沙奈朵', nature: '内敛', item: '无道具', ability: '同步',
       sp: { hp: 0, atk: 0, def: 0, spa: 32, spd: 0, spe: 32 }, moves: ['月亮之力', '精神强念', '守住'] },
